@@ -1,0 +1,23 @@
+﻿# Environment dan rahasia
+**/.env
+**/.env.*
+!**/.env.example
+
+# Laravel
+/backend/vendor/
+/backend/storage/logs/*
+/backend/bootstrap/cache/*
+/backend/.phpunit.cache/
+/backend/public/build/
+
+# React dan Vite
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.vite/
+
+# Editor dan sistem
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
