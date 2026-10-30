@@ -1,1 +1,81 @@
 @import "tailwindcss";
+
+@media screen {
+  #invoice-print {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #invoice-print,
+  #invoice-print * {
+    visibility: visible !important;
+  }
+
+  #invoice-print {
+    display: block !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 10px;
+    background: white !important;
+    color: black !important;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+  }
+
+  #invoice-print .invoice-header {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  #invoice-print .invoice-header h1 {
+    font-size: 20px;
+    font-weight: bold;
+  }
+
+  #invoice-print .invoice-info {
+    margin-bottom: 20px;
+  }
+
+  #invoice-print .invoice-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  #invoice-print .invoice-table th,
+  #invoice-print .invoice-table td {
+    border: 1px solid #333;
+    padding: 8px;
+    text-align: left;
+  }
+
+  #invoice-print .invoice-table th {
+    background: #eee !important;
+  }
+
+  #invoice-print .invoice-summary {
+    margin-top: 20px;
+    text-align: right;
+    font-weight: bold;
+  }
+
+  #invoice-print .invoice-notes {
+    margin-top: 20px;
+  }
+
+  #invoice-print .invoice-footer {
+    margin-top: 35px;
+    text-align: center;
+  }
+}
