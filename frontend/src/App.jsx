@@ -61,6 +61,7 @@ function App() {
   const [salesLoading, setSalesLoading] = useState(false)
   const [salesError, setSalesError] = useState('')
   const [selectedSale, setSelectedSale] = useState(null)
+  const [thermalWidth, setThermalWidth] = useState('80mm')
 
   const [error, setError] = useState('')
   const [activeMenu, setActiveMenu] = useState('Dashboard')
@@ -1177,6 +1178,20 @@ async function handleDeleteSupplier(supplier) {
       setDeletingCategoryId(null)
     }
   }
+    
+    const printInvoice = (type) => {
+    document.body.dataset.printType = type
+    document.body.dataset.printWidth = thermalWidth
+
+    const cleanup = () => {
+      delete document.body.dataset.printType
+      delete document.body.dataset.printWidth
+      window.removeEventListener('afterprint', cleanup)
+    }
+
+    window.addEventListener('afterprint', cleanup)
+    window.print()
+  }
 
   const isLoading = categories === null || products === null
 
@@ -1932,22 +1947,48 @@ async function handleDeleteSupplier(supplier) {
                     </p>
                   </div>
                 </div>
-                  <div className="mt-5 flex justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500"
-                  >
-                    Cetak Invoice
-                  </button>
+                  
+                  <div className="mt-5 flex flex-col gap-4 border-t border-slate-800 pt-5 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="w-full sm:w-auto">
+                    <label className="mb-2 block text-sm font-medium text-slate-300">
+                      Ukuran Kertas Thermal
+                    </label>
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSale(null)}
-                    className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500"
-                  >
-                    Tutup Detail
-                  </button>
+                    <select
+                      value={thermalWidth}
+                      onChange={(event) => setThermalWidth(event.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500 sm:w-48"
+                    >
+                      <option value="58mm">Thermal 58 mm</option>
+                      <option value="80mm">Thermal 80 mm</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => printInvoice('a4')}
+                      className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500"
+                    >
+                      Cetak A4
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => printInvoice('thermal')}
+                      className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500"
+                    >
+                      Cetak Thermal
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSale(null)}
+                      className="rounded-xl bg-slate-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-600"
+                    >
+                      Tutup Detail
+                    </button>
+                  </div>
                 </div>
 
                 <div id="invoice-print" className="hidden">
@@ -2006,6 +2047,82 @@ async function handleDeleteSupplier(supplier) {
                     <p>Terima kasih telah berbelanja.</p>
                   </div>
                 </div>
+
+                <div id="thermal-print" className="hidden">
+                  <div className="thermal-header">
+                    <h2>RETAIL MANAGEMENT SYSTEM</h2>
+                    <p>STRUK PENJUALAN</p>
+                  </div>
+
+                  <div className="thermal-info">
+                    <p>No: {selectedSale.invoice_number}</p>
+                    <p>
+                      Tanggal:{' '}
+                      {selectedSale.sale_date
+                        ? new Date(selectedSale.sale_date).toLocaleString('id-ID')
+                        : selectedSale.created_at
+                          ? new Date(selectedSale.created_at).toLocaleString('id-ID')
+                          : '-'}
+                    </p>
+                  </div>
+
+                  <div className="thermal-divider" />
+
+                  <div className="thermal-items">
+                    {selectedSale.items?.map((item) => (
+                      <div className="thermal-item" key={item.id}>
+                        <p className="thermal-product-name">
+                          {item.product_name || '-'}
+                        </p>
+                        <p>{item.product_code || '-'}</p>
+                        <div className="thermal-item-detail">
+                          <span>
+                            {item.quantity} x {formatRupiah(Number(item.price || 0))}
+                          </span>
+                          <strong>
+                            {formatRupiah(Number(item.subtotal || 0))}
+                          </strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="thermal-divider" />
+
+                  <div className="thermal-summary">
+                    <div>
+                      <span>Total</span>
+                      <strong>
+                        {formatRupiah(Number(selectedSale.total_amount || 0))}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Bayar</span>
+                      <strong>
+                        {formatRupiah(Number(selectedSale.paid_amount || 0))}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Kembali</span>
+                      <strong>
+                        {formatRupiah(Number(selectedSale.change_amount || 0))}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {selectedSale.notes && (
+                    <div className="thermal-notes">
+                      <p>Catatan:</p>
+                      <p>{selectedSale.notes}</p>
+                    </div>
+                  )}
+
+                  <div className="thermal-footer">
+                    <p>Terima kasih telah berbelanja</p>
+                    <p>Selamat datang kembali</p>
+                  </div>
+                </div>
+
               </div>
             </div>
           )}
