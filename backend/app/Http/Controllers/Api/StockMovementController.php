@@ -20,6 +20,12 @@ class StockMovementController extends Controller
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'movement_type' => ['nullable', Rule::in(['in', 'out'])],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => [
+                'nullable',
+                'date',
+                'after_or_equal:date_from',
+            ],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -40,6 +46,14 @@ class StockMovementController extends Controller
 
         if (!empty($validated['movement_type'])) {
             $query->where('movement_type', $validated['movement_type']);
+        }
+
+        if (!empty($validated['date_from'])) {
+            $query->whereDate('created_at', '>=', $validated['date_from']);
+        }
+
+        if (!empty($validated['date_to'])) {
+            $query->whereDate('created_at', '<=', $validated['date_to']);
         }
 
         return response()->json(
@@ -128,5 +142,30 @@ class StockMovementController extends Controller
                 : 'Stok keluar berhasil dicatat.',
             'data' => $movement->load(['product', 'supplier']),
         ], 201);
+    }
+
+     /**
+     * Menampilkan ringkasan pergerakan stok untuk dashboard.
+     */
+    public function summary() {
+        $summary = StockMovement::query()
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN movement_type = 'in' THEN quantity ELSE 0 END), 0) AS total_stock_in,
+                COALESCE(SUM(CASE WHEN movement_type = 'out' THEN quantity ELSE 0 END), 0) AS total_stock_out,
+                COUNT(*) AS total_transactions
+            ")
+            ->first();
+
+        $recentMovements = StockMovement::with(['product', 'supplier'])
+            ->latest()
+            ->limit(5)
+            ->get();
+
+        return response()->json([
+            'total_stock_in' => (int) $summary->total_stock_in,
+            'total_stock_out' => (int) $summary->total_stock_out,
+            'total_transactions' => (int) $summary->total_transactions,
+            'recent_movements' => $recentMovements,
+        ]);
     }
 }

@@ -1,40 +1,40 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 
 const menuGroups = [
   {
     title: 'MENU UTAMA',
     items: [
-      { label: 'Dashboard', icon: '▦' },
+      { label: 'Dashboard', icon: 'â–¦' },
     ],
   },
   {
     title: 'MASTER DATA',
     items: [
-      { label: 'Kategori', icon: '▤' },
-      { label: 'Produk', icon: '◇' },
-      { label: 'Supplier', icon: '♧' },
+      { label: 'Kategori', icon: 'â–¤' },
+      { label: 'Produk', icon: 'â—‡' },
+      { label: 'Supplier', icon: 'â™§' },
     ],
   },
   {
     title: 'TRANSAKSI',
     items: [
-      { label: 'Pembelian', icon: '⇩' },
-      { label: 'Penjualan', icon: '🛒' },
-      { label: 'Riwayat Penjualan', icon: '▤' },
+      { label: 'Pembelian', icon: 'â‡©' },
+      { label: 'Penjualan', icon: 'ðŸ›’' },
+      { label: 'Riwayat Penjualan', icon: 'â–¤' },
     ],
   },
   {
     title: 'MANAJEMEN STOK',
     items: [
-      { label: 'Stok Masuk', icon: '↗' },
-      { label: 'Stok Keluar', icon: '↙' },
+      { label: 'Stok Masuk', icon: 'â†—' },
+      { label: 'Stok Keluar', icon: 'â†™' },
     ],
   },
   {
     title: 'LAINNYA',
     items: [
-      { label: 'Laporan', icon: '▧' },
-      { label: 'Pengaturan', icon: '⚙' },
+      { label: 'Laporan', icon: 'â–§' },
+      { label: 'Pengaturan', icon: 'âš™' },
     ],
   },
 ]
@@ -42,6 +42,11 @@ const menuGroups = [
 function App() {
   const [categories, setCategories] = useState(null)
   const [products, setProducts] = useState(null)
+
+  // State Dashboard
+  const [stockSummary, setStockSummary] = useState(null)
+  const [stockSummaryLoading, setStockSummaryLoading] = useState(false)
+  const [stockSummaryError, setStockSummaryError] = useState('')
 
   // State halaman Kasir
   const [saleProducts, setSaleProducts] = useState([])
@@ -62,6 +67,29 @@ function App() {
   const [salesError, setSalesError] = useState('')
   const [selectedSale, setSelectedSale] = useState(null)
   const [thermalWidth, setThermalWidth] = useState('80mm')
+
+  // State halaman Pembelian
+  const [purchases, setPurchases] = useState(null)
+  const [purchaseSearch, setPurchaseSearch] = useState('')
+  const [purchasePage, setPurchasePage] = useState(1)
+  const [purchasePerPage] = useState(10)
+  const [purchaseRecordTotal, setPurchaseRecordTotal] = useState(0)
+  const [purchaseLoading, setPurchaseLoading] = useState(false)
+  const [purchaseError, setPurchaseError] = useState('')
+  const [purchaseMessage, setPurchaseMessage] = useState('')
+  const [selectedPurchase, setSelectedPurchase] = useState(null)
+
+  const [showPurchaseForm, setShowPurchaseForm] = useState(false)
+  const [savingPurchase, setSavingPurchase] = useState(false)
+  const [purchaseSupplierId, setPurchaseSupplierId] = useState('')
+  const [purchaseDate, setPurchaseDate] = useState(
+    new Date().toISOString().slice(0, 16)
+  )
+  const [purchaseNotes, setPurchaseNotes] = useState('')
+  const [purchaseCart, setPurchaseCart] = useState([])
+  const [purchaseProductId, setPurchaseProductId] = useState('')
+  const [purchaseQuantity, setPurchaseQuantity] = useState('1')
+  const [purchasePrice, setPurchasePrice] = useState('')
 
   const [error, setError] = useState('')
   const [activeMenu, setActiveMenu] = useState('Dashboard')
@@ -140,6 +168,8 @@ function App() {
   const [stockPerPage, setStockPerPage] = useState(10)
   const [stockTotal, setStockTotal] = useState(0)
   const [stockSearch, setStockSearch] = useState('')
+  const [stockDateFrom, setStockDateFrom] = useState('')
+  const [stockDateTo, setStockDateTo] = useState('')
   const [stockLoading, setStockLoading] = useState(false)
   const [stockMessage, setStockMessage] = useState('')
   const [stockError, setStockError] = useState('')
@@ -184,6 +214,12 @@ function App() {
     refreshSuppliers(supplierPage)
   }, [activeMenu, supplierPage, supplierPerPage, supplierSearch])
 
+    useEffect(() => {
+    if (activeMenu !== 'Pembelian') return
+
+    refreshPurchases(purchasePage)
+  }, [activeMenu, purchasePage, purchaseSearch])
+
   useEffect(() => {
     if (activeMenu !== 'Riwayat Penjualan') return
 
@@ -210,7 +246,15 @@ function App() {
     stockPage,
     stockPerPage,
     stockSearch,
+    stockDateFrom,
+    stockDateTo,
   ])
+
+    useEffect(() => {
+    if (activeMenu !== 'Dashboard') return
+
+    refreshStockSummary()
+  }, [activeMenu])
 
   // Mengambil produk untuk halaman Kasir
   useEffect(() => {
@@ -334,6 +378,102 @@ function App() {
     setSaleError('')
   }
 
+    // Menambahkan produk ke keranjang pembelian
+  function addPurchaseItem() {
+    setPurchaseError('')
+    setPurchaseMessage('')
+
+    const product = products?.find(
+      (item) => item.id === Number(purchaseProductId)
+    )
+
+    if (!product) {
+      setPurchaseError('Pilih produk terlebih dahulu.')
+      return
+    }
+
+    const quantity = Number(purchaseQuantity)
+    const price = Number(purchasePrice)
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      setPurchaseError('Jumlah pembelian minimal 1.')
+      return
+    }
+
+    if (!Number.isFinite(price) || price < 0) {
+      setPurchaseError('Harga beli tidak valid.')
+      return
+    }
+
+    setPurchaseCart((currentCart) => {
+      const existingItem = currentCart.find(
+        (item) => item.id === product.id
+      )
+
+      if (existingItem) {
+        return currentCart.map((item) =>
+          item.id === product.id
+            ? { ...item, quantity: item.quantity + quantity, price }
+            : item
+        )
+      }
+
+      return [
+        ...currentCart,
+        {
+          id: product.id,
+          code: product.code,
+          name: product.name,
+          quantity,
+          price,
+        },
+      ]
+    })
+
+    setPurchaseProductId('')
+    setPurchaseQuantity('1')
+    setPurchasePrice('')
+  }
+
+  // Mengubah jumlah produk dalam keranjang pembelian
+  function updatePurchaseQuantity(productId, quantityValue) {
+    const quantity = Number(quantityValue)
+
+    if (!Number.isInteger(quantity) || quantity < 1) return
+
+    setPurchaseCart((currentCart) =>
+      currentCart.map((item) =>
+        item.id === productId ? { ...item, quantity } : item
+      )
+    )
+  }
+
+  // Mengubah harga beli produk dalam keranjang
+  function updatePurchasePrice(productId, priceValue) {
+    const price = Number(priceValue)
+
+    if (!Number.isFinite(price) || price < 0) return
+
+    setPurchaseCart((currentCart) =>
+      currentCart.map((item) =>
+        item.id === productId ? { ...item, price } : item
+      )
+    )
+  }
+
+  // Menghapus produk dari keranjang pembelian
+  function removePurchaseItem(productId) {
+    setPurchaseCart((currentCart) =>
+      currentCart.filter((item) => item.id !== productId)
+    )
+  }
+
+  // Menghitung total nilai pembelian
+  const purchaseGrandTotal = purchaseCart.reduce(
+    (total, item) => total + item.price * item.quantity,
+    0
+  )
+
   // Menghitung total belanja dan kembalian
   const saleTotal = saleCart.reduce(
     (total, item) => total + item.price * item.quantity,
@@ -438,6 +578,87 @@ function App() {
       }
     }
 
+  // Menyimpan transaksi pembelian ke Laravel
+  async function submitPurchase() {
+    setPurchaseError('')
+    setPurchaseMessage('')
+
+    if (!purchaseSupplierId) {
+      setPurchaseError('Pilih supplier terlebih dahulu.')
+      return
+    }
+
+    if (purchaseCart.length === 0) {
+      setPurchaseError('Keranjang pembelian masih kosong.')
+      return
+    }
+
+    setSavingPurchase(true)
+
+    try {
+      const cartSnapshot = purchaseCart.map((item) => ({ ...item }))
+
+      const response = await fetch('/api/purchases', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          supplier_id: Number(purchaseSupplierId),
+          purchase_date: purchaseDate || null,
+          items: cartSnapshot.map((item) => ({
+            product_id: item.id,
+            quantity: item.quantity,
+            price: item.price,
+          })),
+          notes: purchaseNotes.trim() || null,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        const validationMessages = result.errors
+          ? Object.values(result.errors).flat().join(' ')
+          : ''
+
+        throw new Error(
+          validationMessages ||
+          result.message ||
+          'Transaksi pembelian gagal disimpan.'
+        )
+      }
+
+      const savedPurchase = result.data
+
+      await refreshProducts()
+      await refreshPurchases(purchasePage)
+
+      setPurchaseCart([])
+      setPurchaseSupplierId('')
+      setPurchaseNotes('')
+      setPurchaseProductId('')
+      setPurchaseQuantity('1')
+      setPurchasePrice('')
+      setShowPurchaseForm(false)
+
+      setPurchaseMessage(
+        `Pembelian berhasil! Invoice: ${
+          savedPurchase?.invoice_number || '-'
+        }. Total: ${formatRupiah(
+          Number(savedPurchase?.total_amount || 0)
+        )}. Stok produk berhasil diperbarui.`
+      )
+    } catch (error) {
+      setPurchaseError(
+        error.message || 'Terjadi kesalahan saat menyimpan pembelian.'
+      )
+    } finally {
+      setSavingPurchase(false)
+    }
+  }
+
   const totalCategories = categories?.length ?? 0
   const totalProducts = products?.length ?? 0
 
@@ -528,6 +749,40 @@ function App() {
     }
   }
 
+    // Mengambil riwayat transaksi pembelian dari Laravel
+  async function refreshPurchases(page = purchasePage) {
+    setPurchaseLoading(true)
+    setPurchaseError('')
+
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        per_page: String(purchasePerPage),
+        search: purchaseSearch.trim(),
+      })
+
+      const response = await fetch(`/api/purchases?${params.toString()}`, {
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Gagal mengambil data pembelian.')
+      }
+
+      setPurchases(result.data ?? [])
+      setPurchaseRecordTotal(result.total ?? 0)
+      setPurchasePage(result.current_page ?? page)
+    } catch (err) {
+      setPurchaseError(err.message || 'Gagal memuat data pembelian.')
+    } finally {
+      setPurchaseLoading(false)
+    }
+  }
+
   // Mengambil riwayat transaksi penjualan dari Laravel
   async function refreshSales(page = salesPage) {
     setSalesLoading(true)
@@ -579,6 +834,14 @@ function App() {
         movement_type: movementType,
       })
 
+      if (stockDateFrom) {
+        params.set('date_from', stockDateFrom)
+      }
+
+      if (stockDateTo) {
+        params.set('date_to', stockDateTo)
+      }
+
       const response = await fetch(
         `/api/stock-movements?${params}`,
         {
@@ -605,6 +868,35 @@ function App() {
       )
     } finally {
       setStockLoading(false)
+    }
+  }
+
+    async function refreshStockSummary() {
+    setStockSummaryLoading(true)
+    setStockSummaryError('')
+
+    try {
+      const response = await fetch('/api/dashboard/stock-summary', {
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || 'Gagal mengambil ringkasan stok.'
+        )
+      }
+
+      setStockSummary(result)
+    } catch (err) {
+      setStockSummaryError(
+        err.message || 'Gagal memuat ringkasan stok.'
+      )
+    } finally {
+      setStockSummaryLoading(false)
     }
   }
 
@@ -1178,7 +1470,7 @@ async function handleDeleteSupplier(supplier) {
       setDeletingCategoryId(null)
     }
   }
-    
+
     const printInvoice = (type) => {
     document.body.dataset.printType = type
     document.body.dataset.printWidth = thermalWidth
@@ -1216,7 +1508,7 @@ async function handleDeleteSupplier(supplier) {
             onClick={() => selectMenu('Dashboard')}
             className="flex items-center gap-3 text-xl font-bold tracking-tight"
           >
-            <span className="text-3xl text-indigo-400">▣</span>
+            <span className="text-3xl text-indigo-400">â–£</span>
             Retail<span className="-ml-3 text-indigo-400">System</span>
           </button>
 
@@ -1225,7 +1517,7 @@ async function handleDeleteSupplier(supplier) {
             className="text-xl text-slate-400 lg:hidden"
             aria-label="Tutup sidebar"
           >
-            ×
+            Ã—
           </button>
         </div>
 
@@ -1292,12 +1584,12 @@ async function handleDeleteSupplier(supplier) {
             className="rounded-lg border border-slate-700 px-3 py-2 text-lg text-slate-300 lg:hidden"
             aria-label="Buka menu"
           >
-            ☰
+            â˜°
           </button>
 
           <div className="relative max-w-xl flex-1">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg text-slate-500">
-              ⌕
+              âŒ•
             </span>
             <input
               value={search}
@@ -1309,7 +1601,7 @@ async function handleDeleteSupplier(supplier) {
 
           <div className="ml-auto hidden items-center gap-3 sm:flex">
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-lg">
-              ♙
+              â™™
             </div>
             <div>
               <p className="text-sm font-semibold">Administrator</p>
@@ -1947,7 +2239,7 @@ async function handleDeleteSupplier(supplier) {
                     </p>
                   </div>
                 </div>
-                  
+
                   <div className="mt-5 flex flex-col gap-4 border-t border-slate-800 pt-5 sm:flex-row sm:items-end sm:justify-between">
                   <div className="w-full sm:w-auto">
                     <label className="mb-2 block text-sm font-medium text-slate-300">
@@ -2323,6 +2615,474 @@ async function handleDeleteSupplier(supplier) {
                   </div>
                 </div>
               </div>
+            </section>
+          )}
+
+          {/* Halaman Pembelian */}
+          {activeMenu === 'Pembelian' && (
+            <section className="space-y-5">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="text-xl font-bold text-white">Transaksi Pembelian</h2>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Catat pembelian barang dari supplier dan perbarui stok toko.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPurchaseForm((current) => !current)
+                    setPurchaseError('')
+                    setPurchaseMessage('')
+                  }}
+                  className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+                >
+                  {showPurchaseForm ? 'Tutup Form' : '+ Transaksi Pembelian'}
+                </button>
+              </div>
+
+              {purchaseMessage && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+                  {purchaseMessage}
+                </div>
+              )}
+
+              {purchaseError && (
+                <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+                  {purchaseError}
+                </div>
+              )}
+
+              {showPurchaseForm && (
+                <div className="space-y-5 rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
+                  <div>
+                    <h3 className="font-semibold text-white">Form Pembelian Barang</h3>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Lengkapi informasi supplier dan produk yang dibeli.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm text-slate-300">
+                        Supplier *
+                      </label>
+                      <select
+                        value={purchaseSupplierId}
+                        onChange={(event) => setPurchaseSupplierId(event.target.value)}
+                        required
+                        className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                      >
+                        <option value="">Pilih Supplier</option>
+                        {(suppliers ?? []).filter((supplier) => supplier.is_active).map((supplier) => (
+                          <option key={supplier.id} value={supplier.id}>
+                            {supplier.code} - {supplier.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm text-slate-300">
+                        Tanggal Pembelian *
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={purchaseDate}
+                        onChange={(event) => setPurchaseDate(event.target.value)}
+                        required
+                        className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-700 bg-[#0b192c] p-4">
+                    <h4 className="mb-4 text-sm font-semibold text-white">
+                      Tambahkan Produk
+                    </h4>
+
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="sm:col-span-2">
+                        <label className="mb-2 block text-sm text-slate-300">
+                          Produk *
+                        </label>
+                        <select
+                          value={purchaseProductId}
+                          onChange={(event) => {
+                            const productId = event.target.value
+                            setPurchaseProductId(productId)
+
+                            const selectedProduct = (products ?? []).find(
+                              (product) => product.id === Number(productId)
+                            )
+
+                            setPurchasePrice(
+                              selectedProduct
+                                ? String(selectedProduct.purchase_price ?? '')
+                                : ''
+                            )
+                          }}
+                          className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                        >
+                          <option value="">Pilih Produk</option>
+                          {(products ?? []).filter((product) => product.is_active).map((product) => (
+                            <option key={product.id} value={product.id}>
+                              {product.code} - {product.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-2 block text-sm text-slate-300">
+                          Jumlah *
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={purchaseQuantity}
+                          onChange={(event) => setPurchaseQuantity(event.target.value)}
+                          className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-2 block text-sm text-slate-300">
+                          Harga Beli *
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={purchasePrice}
+                          onChange={(event) => setPurchasePrice(event.target.value)}
+                          placeholder="Contoh: 10000"
+                          className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={addPurchaseItem}
+                      className="mt-4 rounded-xl border border-blue-500/40 bg-blue-500/10 px-4 py-2.5 text-sm font-semibold text-blue-300 transition hover:bg-blue-500/20"
+                    >
+                      + Tambahkan ke Keranjang
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-slate-700">
+                    <table className="w-full min-w-[700px] text-left text-sm">
+                      <thead className="bg-[#0b192c] text-xs uppercase text-slate-400">
+                        <tr>
+                          <th className="px-4 py-3">Produk</th>
+                          <th className="px-4 py-3">Jumlah</th>
+                          <th className="px-4 py-3">Harga Beli</th>
+                          <th className="px-4 py-3">Subtotal</th>
+                          <th className="px-4 py-3">Aksi</th>
+                        </tr>
+                      </thead>
+
+                      <tbody className="divide-y divide-slate-800">
+                        {purchaseCart.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                              Belum ada produk dalam keranjang pembelian.
+                            </td>
+                          </tr>
+                        ) : (
+                          purchaseCart.map((item) => (
+                            <tr key={item.id}>
+                              <td className="px-4 py-4">
+                                <p className="font-medium text-white">{item.name}</p>
+                                <p className="mt-1 text-xs text-slate-400">{item.code}</p>
+                              </td>
+
+                              <td className="px-4 py-4">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={item.quantity}
+                                  onChange={(event) =>
+                                    updatePurchaseQuantity(item.id, event.target.value)
+                                  }
+                                  className="w-20 rounded-lg border border-slate-700 bg-[#081426] px-2 py-2 text-white outline-none focus:border-blue-500"
+                                />
+                              </td>
+
+                              <td className="px-4 py-4">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={item.price}
+                                  onChange={(event) =>
+                                    updatePurchasePrice(item.id, event.target.value)
+                                  }
+                                  className="w-32 rounded-lg border border-slate-700 bg-[#081426] px-2 py-2 text-white outline-none focus:border-blue-500"
+                                />
+                              </td>
+
+                              <td className="whitespace-nowrap px-4 py-4 font-medium text-white">
+                                {formatRupiah(item.quantity * item.price)}
+                              </td>
+
+                              <td className="px-4 py-4">
+                                <button
+                                  type="button"
+                                  onClick={() => removePurchaseItem(item.id)}
+                                  className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
+                                >
+                                  Hapus
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm text-slate-300">
+                        Catatan Pembelian
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={purchaseNotes}
+                        onChange={(event) => setPurchaseNotes(event.target.value)}
+                        placeholder="Tambahkan catatan jika diperlukan..."
+                        className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="flex flex-col justify-between rounded-xl border border-slate-700 bg-[#0b192c] p-4">
+                      <div>
+                        <p className="text-sm text-slate-400">Total Pembelian</p>
+                        <p className="mt-2 text-2xl font-bold text-white">
+                          {formatRupiah(purchaseGrandTotal)}
+                        </p>
+                        <p className="mt-2 text-xs text-slate-400">
+                          {purchaseCart.length} jenis produk dalam keranjang
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={submitPurchase}
+                        disabled={savingPurchase || purchaseCart.length === 0 || !purchaseSupplierId}
+                        className="mt-5 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {savingPurchase ? 'Menyimpan...' : 'Simpan Transaksi Pembelian'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 className="font-semibold text-white">Riwayat Pembelian</h3>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {purchaseRecordTotal} transaksi tercatat
+                    </p>
+                  </div>
+
+                  <input
+                    type="search"
+                    value={purchaseSearch}
+                    onChange={(event) => {
+                      setPurchaseSearch(event.target.value)
+                      setPurchasePage(1)
+                    }}
+                    placeholder="Cari invoice atau supplier..."
+                    className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500 sm:max-w-xs"
+                  />
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[850px] text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-700 text-xs uppercase text-slate-400">
+                        <th className="px-3 py-3">Invoice</th>
+                        <th className="px-3 py-3">Tanggal</th>
+                        <th className="px-3 py-3">Supplier</th>
+                        <th className="px-3 py-3">Jumlah Produk</th>
+                        <th className="px-3 py-3">Total</th>
+                        <th className="px-3 py-3">Aksi</th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-800">
+                      {purchaseLoading && (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-8 text-center text-slate-400">
+                            Memuat data pembelian...
+                          </td>
+                        </tr>
+                      )}
+
+                      {!purchaseLoading && (purchases ?? []).length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-8 text-center text-slate-400">
+                            Belum ada transaksi pembelian.
+                          </td>
+                        </tr>
+                      )}
+
+                      {!purchaseLoading && (purchases ?? []).map((purchase) => (
+                        <tr key={purchase.id} className="transition hover:bg-white/[0.03]">
+                          <td className="whitespace-nowrap px-3 py-4 font-medium text-blue-300">
+                            {purchase.invoice_number}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-4 text-slate-300">
+                            {purchase.purchase_date
+                              ? new Date(purchase.purchase_date).toLocaleString('id-ID')
+                              : '-'}
+                          </td>
+                          <td className="px-3 py-4 text-white">
+                            {purchase.supplier?.name || '-'}
+                          </td>
+                          <td className="px-3 py-4 text-slate-300">
+                            {purchase.items?.length ?? 0} jenis
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-4 font-medium text-white">
+                            {formatRupiah(Number(purchase.total_amount || 0))}
+                          </td>
+                          <td className="px-3 py-4">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPurchase(purchase)}
+                              className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-300 hover:bg-blue-500/20"
+                            >
+                              Detail
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between">
+                  <p className="text-xs text-slate-400">
+                    Halaman {purchasePage} dari {Math.max(1, Math.ceil(purchaseRecordTotal / purchasePerPage))}
+                  </p>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={purchasePage <= 1 || purchaseLoading}
+                      onClick={() => setPurchasePage((page) => page - 1)}
+                      className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-white disabled:opacity-40"
+                    >
+                      Sebelumnya
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={
+                        purchasePage >= Math.ceil(purchaseRecordTotal / purchasePerPage) ||
+                        purchaseLoading
+                      }
+                      onClick={() => setPurchasePage((page) => page + 1)}
+                      className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-white disabled:opacity-40"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {selectedPurchase && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+                  <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700 bg-[#101e32] p-5 shadow-2xl">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-lg font-bold text-white">Detail Pembelian</h3>
+                        <p className="mt-1 text-sm text-blue-300">
+                          {selectedPurchase.invoice_number}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPurchase(null)}
+                        className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-white/5"
+                      >
+                        Tutup
+                      </button>
+                    </div>
+
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-slate-400">Supplier</p>
+                        <p className="mt-1 font-medium text-white">
+                          {selectedPurchase.supplier?.name || '-'}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-slate-400">Tanggal Pembelian</p>
+                        <p className="mt-1 font-medium text-white">
+                          {selectedPurchase.purchase_date
+                            ? new Date(selectedPurchase.purchase_date).toLocaleString('id-ID')
+                            : '-'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 overflow-x-auto">
+                      <table className="w-full min-w-[550px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-700 text-xs uppercase text-slate-400">
+                            <th className="px-3 py-3">Produk</th>
+                            <th className="px-3 py-3">Jumlah</th>
+                            <th className="px-3 py-3">Harga</th>
+                            <th className="px-3 py-3">Subtotal</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800">
+                          {(selectedPurchase.items ?? []).map((item) => (
+                            <tr key={item.id}>
+                              <td className="px-3 py-3 text-white">
+                                {item.product_name}
+                                <p className="mt-1 text-xs text-slate-400">{item.product_code}</p>
+                              </td>
+                              <td className="px-3 py-3 text-slate-300">{item.quantity}</td>
+                              <td className="px-3 py-3 text-slate-300">
+                                {formatRupiah(Number(item.price || 0))}
+                              </td>
+                              <td className="px-3 py-3 font-medium text-white">
+                                {formatRupiah(Number(item.subtotal || 0))}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="mt-5 border-t border-slate-700 pt-4 text-right">
+                      <p className="text-sm text-slate-400">Total Pembelian</p>
+                      <p className="mt-1 text-2xl font-bold text-white">
+                        {formatRupiah(Number(selectedPurchase.total_amount || 0))}
+                      </p>
+                    </div>
+
+                    {selectedPurchase.notes && (
+                      <div className="mt-4 rounded-xl bg-[#0b192c] p-4">
+                        <p className="text-xs text-slate-400">Catatan</p>
+                        <p className="mt-1 text-sm text-white">{selectedPurchase.notes}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -2750,7 +3510,7 @@ async function handleDeleteSupplier(supplier) {
           {(activeMenu === 'Stok Masuk' ||
             activeMenu === 'Stok Keluar') && (
             <section className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mb-4 flex flex-col gap-4">
                 <div>
                   <h3 className="font-semibold text-white">
                     Riwayat {activeMenu}
@@ -2760,16 +3520,65 @@ async function handleDeleteSupplier(supplier) {
                   </p>
                 </div>
 
-                <input
-                  type="search"
-                  value={stockSearch}
-                  onChange={(event) => {
-                    setStockSearch(event.target.value)
-                    setStockPage(1)
-                  }}
-                  placeholder="Cari produk atau alasan..."
-                  className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500 sm:max-w-xs"
-                />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <input
+                    type="search"
+                    value={stockSearch}
+                    onChange={(event) => {
+                      setStockSearch(event.target.value)
+                      setStockPage(1)
+                    }}
+                    placeholder="Cari produk atau alasan..."
+                    className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
+                  />
+
+                  <div>
+                    <label className="mb-1.5 block text-xs text-slate-400">
+                      Dari Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={stockDateFrom}
+                      max={stockDateTo || undefined}
+                      onChange={(event) => {
+                        setStockDateFrom(event.target.value)
+                        setStockPage(1)
+                      }}
+                      className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs text-slate-400">
+                      Sampai Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={stockDateTo}
+                      min={stockDateFrom || undefined}
+                      onChange={(event) => {
+                        setStockDateTo(event.target.value)
+                        setStockPage(1)
+                      }}
+                      className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStockSearch('')
+                      setStockDateFrom('')
+                      setStockDateTo('')
+                      setStockPage(1)
+                    }}
+                    className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800"
+                  >
+                    Reset Filter
+                  </button>
+                </div>
               </div>
 
               {stockLoading ? (
@@ -2877,7 +3686,7 @@ async function handleDeleteSupplier(supplier) {
 
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-slate-400">
-                    Halaman {stockPage} · Total {stockTotal} transaksi
+                    Halaman {stockPage} Â· Total {stockTotal} transaksi
                   </span>
 
                   <button
@@ -2918,24 +3727,61 @@ async function handleDeleteSupplier(supplier) {
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard
               title="Total Kategori"
-              value={isLoading ? '—' : totalCategories}
-              icon="▤"
+              value={isLoading ? 'â€”' : totalCategories}
+              icon="â–¤"
               color="blue"
               note="Data kategori tersimpan"
             />
             <StatCard
               title="Total Produk"
-              value={isLoading ? '—' : totalProducts}
-              icon="◇"
+              value={isLoading ? 'â€”' : totalProducts}
+              icon="â—‡"
               color="green"
               note="Data produk tersimpan"
             />
             <StatCard
               title="Stok Menipis"
-              value={isLoading ? '—' : lowStockProducts.length}
-              icon="⚠"
+              value={isLoading ? 'â€”' : lowStockProducts.length}
+              icon="âš "
               color="orange"
               note="Berdasarkan batas stok minimum"
+            />
+          </section>
+
+                    {/* Stock Movement Statistics */}
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <StatCard
+              title="Total Stok Masuk"
+              value={
+                stockSummaryLoading
+                  ? 'â€”'
+                  : (stockSummary?.total_stock_in ?? 0)
+              }
+              icon="â†“"
+              color="green"
+              note="Akumulasi jumlah barang masuk"
+            />
+            <StatCard
+              title="Total Stok Keluar"
+              value={
+                stockSummaryLoading
+                  ? 'â€”'
+                  : (stockSummary?.total_stock_out ?? 0)
+              }
+              icon="â†‘"
+              color="orange"
+              note="Akumulasi jumlah barang keluar"
+            />
+            <StatCard
+              title="Transaksi Pergerakan Stok"
+              value={
+                stockSummaryLoading
+                  ? 'â€”'
+                  : (stockSummary?.total_transactions ?? 0)
+              }
+              icon="â‡„"
+              color="blue"
+              note="Total transaksi stok tersimpan"
             />
           </section>
 
@@ -2954,21 +3800,21 @@ async function handleDeleteSupplier(supplier) {
                 onClick={() => openFeature('Produk')}
               />
               <QuickAction
-                icon="▤"
+                icon="â–¤"
                 title="Tambah Kategori"
                 description="Kelompokkan produk"
                 color="purple"
                 onClick={() => openFeature('Kategori')}
               />
               <QuickAction
-                icon="↗"
+                icon="â†—"
                 title="Stok Masuk"
                 description="Catat barang masuk"
                 color="green"
                 onClick={() => openFeature('Stok Masuk')}
               />
               <QuickAction
-                icon="🛒"
+                icon="ðŸ›’"
                 title="Transaksi Kasir"
                 description="Buka penjualan"
                 color="orange"
@@ -2987,13 +3833,13 @@ async function handleDeleteSupplier(supplier) {
 
               {isLoading ? (
                 <EmptyState
-                  icon="◇"
+                  icon="â—‡"
                   title="Memuat data inventaris..."
                   description="Mengambil data dari server."
                 />
               ) : totalProducts === 0 ? (
                 <EmptyState
-                  icon="◇"
+                  icon="â—‡"
                   title="Belum ada data produk"
                   description="Tambahkan produk pertama untuk mulai mengelola inventaris."
                 />
@@ -3066,13 +3912,13 @@ async function handleDeleteSupplier(supplier) {
 
               {isLoading ? (
                 <EmptyState
-                  icon="⚠"
+                  icon="âš "
                   title="Memeriksa stok..."
                   description="Menunggu data dari API."
                 />
               ) : lowStockProducts.length === 0 ? (
                 <EmptyState
-                  icon="✓"
+                  icon="âœ“"
                   title="Tidak ada stok menipis"
                   description={
                     totalProducts === 0
@@ -3109,7 +3955,7 @@ async function handleDeleteSupplier(supplier) {
           <section className="grid gap-5 xl:grid-cols-2">
             <DataPanel
               title="Produk Terbaru"
-              icon="◇"
+              icon="â—‡"
               loading={isLoading}
               empty={totalProducts === 0}
               emptyText="Produk yang ditambahkan akan tampil di sini."
@@ -3142,7 +3988,7 @@ async function handleDeleteSupplier(supplier) {
 
             <DataPanel
               title="Kategori Terbaru"
-              icon="▤"
+              icon="â–¤"
               loading={isLoading}
               empty={totalCategories === 0}
               emptyText="Kategori yang dibuat akan tampil di sini."
@@ -3169,8 +4015,105 @@ async function handleDeleteSupplier(supplier) {
             </DataPanel>
           </section>
 
+                    {/* Recent Stock Movements */}
+          <section className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-semibold text-white">
+                  Riwayat Pergerakan Stok Terbaru
+                </h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  5 aktivitas stok masuk dan keluar terakhir
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openFeature('Stok Masuk')}
+                className="text-left text-xs font-medium text-blue-400 transition hover:text-blue-300 sm:text-right"
+              >
+                Lihat Riwayat Stok â†’
+              </button>
+            </div>
+
+            {stockSummaryError ? (
+              <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
+                {stockSummaryError}
+              </div>
+            ) : stockSummaryLoading ? (
+              <p className="py-6 text-center text-sm text-slate-400">
+                Memuat riwayat pergerakan stok...
+              </p>
+            ) : !stockSummary?.recent_movements?.length ? (
+              <EmptyState
+                icon="â†”"
+                title="Belum ada pergerakan stok"
+                description="Aktivitas stok masuk dan keluar akan tampil di sini."
+              />
+            ) : (
+              <div className="space-y-3">
+                {stockSummary.recent_movements.map((movement) => (
+                  <div
+                    key={movement.id}
+                    className="flex flex-col gap-3 rounded-xl border border-slate-700/60 bg-[#081426]/70 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-medium text-white">
+                          {movement.product?.name || 'Produk tidak ditemukan'}
+                        </p>
+
+                        <span
+                          className={`rounded-full px-2 py-1 text-xs font-medium ${
+                            movement.movement_type === 'in'
+                              ? 'bg-green-400/10 text-green-300'
+                              : 'bg-orange-400/10 text-orange-300'
+                          }`}
+                        >
+                          {movement.movement_type === 'in'
+                            ? 'Stok Masuk'
+                            : 'Stok Keluar'}
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        {movement.reason || 'Tanpa keterangan'}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        {movement.created_at
+                          ? new Date(movement.created_at).toLocaleString(
+                              'id-ID',
+                              {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              }
+                            )
+                          : '-'}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`shrink-0 text-sm font-bold ${
+                        movement.movement_type === 'in'
+                          ? 'text-green-300'
+                          : 'text-orange-300'
+                      }`}
+                    >
+                      {movement.movement_type === 'in' ? '+' : '-'}
+                      {Number(movement.quantity).toLocaleString('id-ID')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           <footer className="flex flex-col gap-2 border-t border-slate-700/60 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-            <p>Retail Management System · Versi 1.0</p>
+            <p>Retail Management System Â· Versi 1.0</p>
             <p>
               Dibangun dengan React, Tailwind CSS, Laravel, dan MySQL
             </p>
@@ -3202,7 +4145,7 @@ async function handleDeleteSupplier(supplier) {
                 }}
                 className="rounded-lg px-3 py-2 text-xl text-slate-400 hover:bg-slate-800 hover:text-white"
               >
-                ×
+                Ã—
               </button>
             </div>
 
@@ -3519,7 +4462,7 @@ async function handleDeleteSupplier(supplier) {
                             {category.name}
                           </td>
                           <td className="max-w-xs px-4 py-3 text-slate-400">
-                            {category.description || '—'}
+                            {category.description || 'â€”'}
                           </td>
                           <td className="px-4 py-3">
                             <span
@@ -3616,7 +4559,7 @@ async function handleDeleteSupplier(supplier) {
                 className="rounded-lg px-3 py-1 text-2xl text-slate-400 hover:bg-slate-800 hover:text-white"
                 aria-label="Tutup form"
               >
-                ×
+                Ã—
               </button>
             </div>
 
@@ -3742,7 +4685,7 @@ async function handleDeleteSupplier(supplier) {
                 className="rounded-lg px-3 py-2 text-xl text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-50"
                 aria-label="Tutup form supplier"
               >
-                ×
+                Ã—
               </button>
             </div>
 
@@ -4041,7 +4984,7 @@ function DataPanel({
 
       {loading ? (
         <EmptyState
-          icon="◌"
+          icon="â—Œ"
           title="Memuat data..."
           description="Mengambil data dari Laravel API."
         />
