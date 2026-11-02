@@ -4,37 +4,37 @@ const menuGroups = [
   {
     title: 'MENU UTAMA',
     items: [
-      { label: 'Dashboard', icon: 'â–¦' },
+      { label: 'Dashboard', icon: '📊' },
     ],
   },
   {
     title: 'MASTER DATA',
     items: [
-      { label: 'Kategori', icon: 'â–¤' },
-      { label: 'Produk', icon: 'â—‡' },
-      { label: 'Supplier', icon: 'â™§' },
+      { label: 'Kategori', icon: '📁' },
+      { label: 'Produk', icon: '📦' },
+      { label: 'Supplier', icon: '🏢' },
     ],
   },
   {
     title: 'TRANSAKSI',
     items: [
-      { label: 'Pembelian', icon: 'â‡©' },
-      { label: 'Penjualan', icon: 'ðŸ›’' },
-      { label: 'Riwayat Penjualan', icon: 'â–¤' },
+      { label: 'Pembelian', icon: '🛒' },
+      { label: 'Penjualan', icon: '💳' },
+      { label: 'Riwayat Penjualan', icon: '📋' },
     ],
   },
   {
     title: 'MANAJEMEN STOK',
     items: [
-      { label: 'Stok Masuk', icon: 'â†—' },
-      { label: 'Stok Keluar', icon: 'â†™' },
+      { label: 'Stok Masuk', icon: '📥' },
+      { label: 'Stok Keluar', icon: '📤' },
     ],
   },
   {
     title: 'LAINNYA',
     items: [
-      { label: 'Laporan', icon: 'â–§' },
-      { label: 'Pengaturan', icon: 'âš™' },
+      { label: 'Laporan', icon: '📈' },
+      { label: 'Pengaturan', icon: '⚙️' },
     ],
   },
 ]
@@ -93,6 +93,18 @@ function App() {
 
   const [error, setError] = useState('')
   const [activeMenu, setActiveMenu] = useState('Dashboard')
+
+  const [reportSummary, setReportSummary] = useState(null)
+  const [reportSales, setReportSales] = useState(null)
+  const [reportPurchases, setReportPurchases] = useState(null)
+
+  const [reportSalesPage, setReportSalesPage] = useState(1)
+  const [reportPurchasesPage, setReportPurchasesPage] = useState(1)
+
+  const [reportDateFrom, setReportDateFrom] = useState('')
+  const [reportDateTo, setReportDateTo] = useState('')
+  const [reportLoading, setReportLoading] = useState(false)
+  const [reportError, setReportError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -255,6 +267,18 @@ function App() {
 
     refreshStockSummary()
   }, [activeMenu])
+
+  useEffect(() => {
+  if (activeMenu !== 'Laporan') return
+
+  refreshReport()
+}, [
+  activeMenu,
+  reportDateFrom,
+  reportDateTo,
+  reportSalesPage,
+  reportPurchasesPage,
+])
 
   // Mengambil produk untuk halaman Kasir
   useEffect(() => {
@@ -868,6 +892,76 @@ function App() {
       )
     } finally {
       setStockLoading(false)
+    }
+  }
+
+    async function refreshReport() {
+    setReportLoading(true)
+    setReportError('')
+
+    try {
+      const summaryParams = new URLSearchParams()
+      const salesParams = new URLSearchParams()
+      const purchasesParams = new URLSearchParams()
+
+      if (reportDateFrom) {
+        summaryParams.set('date_from', reportDateFrom)
+        salesParams.set('date_from', reportDateFrom)
+        purchasesParams.set('date_from', reportDateFrom)
+      }
+
+      if (reportDateTo) {
+        summaryParams.set('date_to', reportDateTo)
+        salesParams.set('date_to', reportDateTo)
+        purchasesParams.set('date_to', reportDateTo)
+      }
+
+      salesParams.set('page', reportSalesPage)
+      purchasesParams.set('page', reportPurchasesPage)
+
+      const summaryQuery = summaryParams.toString()
+      const salesQuery = salesParams.toString()
+      const purchasesQuery = purchasesParams.toString()
+
+      const [summaryResponse, salesResponse, purchasesResponse] =
+        await Promise.all([
+          fetch(`/api/reports/summary${summaryQuery ? `?${summaryQuery}` : ''}`, {
+            headers: { Accept: 'application/json' },
+          }),
+          fetch(`/api/reports/sales?${salesQuery}`, {
+            headers: { Accept: 'application/json' },
+          }),
+          fetch(`/api/reports/purchases?${purchasesQuery}`, {
+            headers: { Accept: 'application/json' },
+          }),
+        ])
+
+      const [summaryResult, salesResult, purchasesResult] =
+        await Promise.all([
+          summaryResponse.json(),
+          salesResponse.json(),
+          purchasesResponse.json(),
+        ])
+
+      if (!summaryResponse.ok) {
+        throw new Error(summaryResult.message || 'Gagal mengambil ringkasan laporan.')
+      }
+
+      if (!salesResponse.ok) {
+        throw new Error(salesResult.message || 'Gagal mengambil laporan penjualan.')
+      }
+
+      if (!purchasesResponse.ok) {
+        throw new Error(purchasesResult.message || 'Gagal mengambil laporan pembelian.')
+      }
+
+      setReportSummary(summaryResult)
+      setReportSales(salesResult)
+      setReportPurchases(purchasesResult)
+    } catch (error) {
+      setReportError(error.message || 'Terjadi kesalahan saat mengambil laporan.')
+    } finally {
+      setReportLoading(false)
     }
   }
 
@@ -1508,7 +1602,7 @@ async function handleDeleteSupplier(supplier) {
             onClick={() => selectMenu('Dashboard')}
             className="flex items-center gap-3 text-xl font-bold tracking-tight"
           >
-            <span className="text-3xl text-indigo-400">â–£</span>
+            <span className="text-3xl text-indigo-400">◈</span>
             Retail<span className="-ml-3 text-indigo-400">System</span>
           </button>
 
@@ -1517,7 +1611,7 @@ async function handleDeleteSupplier(supplier) {
             className="text-xl text-slate-400 lg:hidden"
             aria-label="Tutup sidebar"
           >
-            Ã—
+            ×
           </button>
         </div>
 
@@ -1580,16 +1674,15 @@ async function handleDeleteSupplier(supplier) {
         {/* Topbar */}
         <header className="sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b border-slate-700/60 bg-[#0b172b]/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <button
-            onClick={() => setSidebarOpen(true)}
-            className="rounded-lg border border-slate-700 px-3 py-2 text-lg text-slate-300 lg:hidden"
-            aria-label="Buka menu"
-          >
-            â˜°
-          </button>
-
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-lg border border-slate-700 px-3 py-2 text-lg text-slate-300 lg:hidden"
+              aria-label="Buka menu"
+            >
+              ☰
+            </button>
           <div className="relative max-w-xl flex-1">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg text-slate-500">
-              âŒ•
+              ⌕
             </span>
             <input
               value={search}
@@ -1601,7 +1694,7 @@ async function handleDeleteSupplier(supplier) {
 
           <div className="ml-auto hidden items-center gap-3 sm:flex">
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-lg">
-              â™™
+              ♙
             </div>
             <div>
               <p className="text-sm font-semibold">Administrator</p>
@@ -3686,7 +3779,7 @@ async function handleDeleteSupplier(supplier) {
 
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-slate-400">
-                    Halaman {stockPage} Â· Total {stockTotal} transaksi
+                    Halaman {stockPage} · Total {stockTotal} transaksi
                   </span>
 
                   <button
@@ -3714,50 +3807,388 @@ async function handleDeleteSupplier(supplier) {
             </section>
           )}
 
-          {!['Produk',
-             'Supplier',
-             'Penjualan',
-             'Riwayat Penjualan',
-             'Stok Masuk',
-             'Stok Keluar',
-            ].includes(activeMenu) && (
+          {activeMenu === 'Laporan' && (
+              <section className="space-y-6">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div>
+                    <h2 className="text-xl font-bold text-white">Laporan Bisnis</h2>
+                    <p className="mt-1 text-sm text-slate-400">
+                      Pantau penjualan, pembelian, keuntungan, dan pergerakan stok.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={refreshReport}
+                    disabled={reportLoading}
+                    className="rounded-xl border border-slate-700 bg-[#101e32] px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {reportLoading ? 'Memuat...' : '↻ Perbarui Laporan'}
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
+                  <div className="mb-4">
+                    <h3 className="font-semibold text-white">Filter Periode</h3>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Pilih rentang tanggal untuk menyaring seluruh laporan.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto] lg:items-end">
+                    <div>
+                      <label className="mb-2 block text-sm text-slate-300">
+                        Dari tanggal
+                      </label>
+                      <input
+                        type="date"
+                        value={reportDateFrom}
+                        max={reportDateTo || undefined}
+                        onChange={(e) => setReportDateFrom(e.target.value)}
+                        className="w-full rounded-xl border border-slate-700 bg-[#0d1b30] px-3 py-2.5 text-sm text-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm text-slate-300">
+                        Sampai tanggal
+                      </label>
+                      <input
+                        type="date"
+                        value={reportDateTo}
+                        min={reportDateFrom || undefined}
+                        onChange={(e) => setReportDateTo(e.target.value)}
+                        className="w-full rounded-xl border border-slate-700 bg-[#0d1b30] px-3 py-2.5 text-sm text-white outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportDateFrom('')
+                        setReportDateTo('')
+                      }}
+                      className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800"
+                    >
+                      Reset Filter
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={refreshReport}
+                      disabled={reportLoading}
+                      className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                    >
+                      Terapkan
+                    </button>
+                  </div>
+                </div>
+
+                {reportError && (
+                  <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
+                    {reportError}
+                  </div>
+                )}
+
+                {reportLoading && !reportSummary ? (
+                  <EmptyState
+                    icon="↻"
+                    title="Memuat laporan..."
+                    description="Mengambil data dari server."
+                  />
+                ) : reportSummary && (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <StatCard
+                        title="Total Penjualan"
+                        value={formatRupiah(reportSummary.summary.total_sales)}
+                        icon="↗"
+                        color="blue"
+                        note="Akumulasi transaksi penjualan"
+                      />
+                      <StatCard
+                        title="Total Pembelian"
+                        value={formatRupiah(reportSummary.summary.total_purchases)}
+                        icon="↙"
+                        color="orange"
+                        note="Akumulasi transaksi pembelian"
+                      />
+                      <StatCard
+                        title="Laba Kotor"
+                        value={formatRupiah(reportSummary.summary.gross_profit)}
+                        icon="◆"
+                        color="green"
+                        note="Berdasarkan harga modal tersimpan"
+                      />
+                      <StatCard
+                        title="Transaksi Penjualan"
+                        value={reportSummary.summary.total_sales_transactions}
+                        icon="#"
+                        color="purple"
+                        note="Jumlah transaksi penjualan"
+                      />
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4">
+                        <p className="text-xs text-slate-400">Transaksi Pembelian</p>
+                        <p className="mt-2 text-2xl font-bold text-white">
+                          {reportSummary.summary.total_purchase_transactions}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4">
+                        <p className="text-xs text-slate-400">Total Stok Masuk</p>
+                        <p className="mt-2 text-2xl font-bold text-emerald-400">
+                          {reportSummary.summary.total_stock_in}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4">
+                        <p className="text-xs text-slate-400">Total Stok Keluar</p>
+                        <p className="mt-2 text-2xl font-bold text-orange-400">
+                          {reportSummary.summary.total_stock_out}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4">
+                        <p className="text-xs text-slate-400">Item Laba Belum Tersedia</p>
+                        <p className="mt-2 text-2xl font-bold text-amber-400">
+                          {reportSummary.summary.unavailable_profit_items}
+                        </p>
+                      </div>
+                    </div>
+
+                    {reportSummary.summary.unavailable_profit_items > 0 && (
+                      <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-4 text-sm text-amber-200">
+                        Ada {reportSummary.summary.unavailable_profit_items} item
+                        penjualan yang belum memiliki data harga modal historis.
+                        Item tersebut tidak dihitung dalam laba kotor.
+                      </div>
+                    )}
+
+                    <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
+                      <div className="mb-4">
+                        <h3 className="font-semibold text-white">Riwayat Penjualan</h3>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {reportSales?.total ?? 0} transaksi ditemukan.
+                        </p>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[760px] text-left text-sm">
+                          <thead className="border-b border-slate-700 text-xs text-slate-500">
+                            <tr>
+                              <th className="pb-3 pr-4 font-medium">Tanggal</th>
+                              <th className="pb-3 pr-4 font-medium">Invoice</th>
+                              <th className="pb-3 pr-4 text-right font-medium">Total</th>
+                              <th className="pb-3 pr-4 text-right font-medium">Laba Kotor</th>
+                              <th className="pb-3 text-right font-medium">Status Laba</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {reportSales?.data?.map((sale) => (
+                              <tr key={sale.id} className="border-b border-slate-800 last:border-0">
+                                <td className="py-4 pr-4 text-slate-300">
+                                  {new Date(sale.sale_date).toLocaleDateString('id-ID')}
+                                </td>
+                                <td className="py-4 pr-4 font-medium text-white">
+                                  {sale.invoice_number}
+                                </td>
+                                <td className="py-4 pr-4 text-right text-slate-300">
+                                  {formatRupiah(sale.total_amount)}
+                                </td>
+                                <td className="py-4 pr-4 text-right font-medium text-emerald-400">
+                                  {formatRupiah(sale.gross_profit)}
+                                </td>
+                                <td className="py-4 text-right">
+                                  {Number(sale.unavailable_profit_items) > 0 ? (
+                                    <span className="rounded-full bg-amber-400/10 px-2 py-1 text-xs text-amber-300">
+                                      Belum lengkap
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full bg-emerald-400/10 px-2 py-1 text-xs text-emerald-300">
+                                      Valid
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                            {(!reportSales?.data || reportSales.data.length === 0) && (
+                              <tr>
+                                <td colSpan="5" className="py-8 text-center text-slate-400">
+                                  Belum ada transaksi penjualan.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-col gap-3 border-t border-slate-700 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs text-slate-400">
+                          Menampilkan {reportSales?.from ?? 0}–{reportSales?.to ?? 0} dari {reportSales?.total ?? 0} transaksi
+                        </p>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setReportSalesPage((page) => page - 1)}
+                            disabled={!reportSales || reportSales.current_page <= 1 || reportLoading}
+                            className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Sebelumnya
+                          </button>
+
+                          <span className="text-xs text-slate-400">
+                            Halaman {reportSales?.current_page ?? 1} dari {reportSales?.last_page ?? 1}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => setReportSalesPage((page) => page + 1)}
+                            disabled={!reportSales || reportSales.current_page >= reportSales.last_page || reportLoading}
+                            className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Berikutnya
+                          </button>
+                        </div>
+                      </div>
+
+                    <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-4 sm:p-5">
+                      <div className="mb-4">
+                        <h3 className="font-semibold text-white">Riwayat Pembelian</h3>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {reportPurchases?.total ?? 0} transaksi ditemukan.
+                        </p>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[680px] text-left text-sm">
+                          <thead className="border-b border-slate-700 text-xs text-slate-500">
+                            <tr>
+                              <th className="pb-3 pr-4 font-medium">Tanggal</th>
+                              <th className="pb-3 pr-4 font-medium">Invoice</th>
+                              <th className="pb-3 pr-4 font-medium">Supplier</th>
+                              <th className="pb-3 text-right font-medium">Total Pembelian</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {reportPurchases?.data?.map((purchase) => (
+                              <tr key={purchase.id} className="border-b border-slate-800 last:border-0">
+                                <td className="py-4 pr-4 text-slate-300">
+                                  {new Date(purchase.purchase_date).toLocaleDateString('id-ID')}
+                                </td>
+                                <td className="py-4 pr-4 font-medium text-white">
+                                  {purchase.invoice_number}
+                                </td>
+                                <td className="py-4 pr-4 text-slate-300">
+                                  {purchase.supplier?.name || '-'}
+                                </td>
+                                <td className="py-4 text-right font-medium text-white">
+                                  {formatRupiah(purchase.total_amount)}
+                                </td>
+                              </tr>
+                            ))}
+                            {(!reportPurchases?.data || reportPurchases.data.length === 0) && (
+                              <tr>
+                                <td colSpan="4" className="py-8 text-center text-slate-400">
+                                  Belum ada transaksi pembelian.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="mt-4 flex flex-col gap-3 border-t border-slate-700 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs text-slate-400">
+                          Menampilkan {reportPurchases?.from ?? 0}–{reportPurchases?.to ?? 0} dari {reportPurchases?.total ?? 0} transaksi
+                        </p>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setReportPurchasesPage((page) => page - 1)}
+                            disabled={!reportPurchases || reportPurchases.current_page <= 1 || reportLoading}
+                            className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Sebelumnya
+                          </button>
+
+                          <span className="text-xs text-slate-400">
+                            Halaman {reportPurchases?.current_page ?? 1} dari {reportPurchases?.last_page ?? 1}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => setReportPurchasesPage((page) => page + 1)}
+                            disabled={!reportPurchases || reportPurchases.current_page >= reportPurchases.last_page || reportLoading}
+                            className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Berikutnya
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {!reportLoading && !reportSummary && !reportError && (
+                  <EmptyState
+                    icon="▤"
+                    title="Belum ada data laporan"
+                    description="Data laporan akan muncul setelah berhasil dimuat."
+                  />
+                )}
+              </section>
+            )}
+
+          {![
+            'Produk',
+            'Supplier',
+            'Penjualan',
+            'Riwayat Penjualan',
+            'Stok Masuk',
+            'Stok Keluar',
+            'Laporan',
+          ].includes(activeMenu) && (
             <>
 
           {/* Statistics */}
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard
               title="Total Kategori"
-              value={isLoading ? 'â€”' : totalCategories}
-              icon="â–¤"
+              value={isLoading ? '—' : totalCategories}
+              icon="📁"
               color="blue"
               note="Data kategori tersimpan"
             />
+
             <StatCard
               title="Total Produk"
-              value={isLoading ? 'â€”' : totalProducts}
-              icon="â—‡"
+              value={isLoading ? '—' : totalProducts}
+              icon="📦"
               color="green"
               note="Data produk tersimpan"
             />
+
             <StatCard
               title="Stok Menipis"
-              value={isLoading ? 'â€”' : lowStockProducts.length}
-              icon="âš "
+              value={isLoading ? '—' : lowStockProducts.length}
+              icon="⚠️"
               color="orange"
               note="Berdasarkan batas stok minimum"
             />
           </section>
 
-                    {/* Stock Movement Statistics */}
+          {/* Stock Movement Statistics */}
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard
               title="Total Stok Masuk"
               value={
                 stockSummaryLoading
-                  ? 'â€”'
+                  ? '—'
                   : (stockSummary?.total_stock_in ?? 0)
               }
-              icon="â†“"
+              icon="↓"
               color="green"
               note="Akumulasi jumlah barang masuk"
             />
@@ -3765,10 +4196,10 @@ async function handleDeleteSupplier(supplier) {
               title="Total Stok Keluar"
               value={
                 stockSummaryLoading
-                  ? 'â€”'
+                  ? '—'
                   : (stockSummary?.total_stock_out ?? 0)
               }
-              icon="â†‘"
+              icon="↑"
               color="orange"
               note="Akumulasi jumlah barang keluar"
             />
@@ -3776,10 +4207,10 @@ async function handleDeleteSupplier(supplier) {
               title="Transaksi Pergerakan Stok"
               value={
                 stockSummaryLoading
-                  ? 'â€”'
+                  ? '—'
                   : (stockSummary?.total_transactions ?? 0)
               }
-              icon="â‡„"
+              icon="↔"
               color="blue"
               note="Total transaksi stok tersimpan"
             />
@@ -3800,21 +4231,21 @@ async function handleDeleteSupplier(supplier) {
                 onClick={() => openFeature('Produk')}
               />
               <QuickAction
-                icon="â–¤"
+                icon="📁"
                 title="Tambah Kategori"
                 description="Kelompokkan produk"
                 color="purple"
                 onClick={() => openFeature('Kategori')}
               />
               <QuickAction
-                icon="â†—"
+                icon="📥"
                 title="Stok Masuk"
                 description="Catat barang masuk"
                 color="green"
                 onClick={() => openFeature('Stok Masuk')}
               />
               <QuickAction
-                icon="ðŸ›’"
+                icon="🛒"
                 title="Transaksi Kasir"
                 description="Buka penjualan"
                 color="orange"
@@ -3833,13 +4264,13 @@ async function handleDeleteSupplier(supplier) {
 
               {isLoading ? (
                 <EmptyState
-                  icon="â—‡"
+                  icon="📦"
                   title="Memuat data inventaris..."
                   description="Mengambil data dari server."
                 />
               ) : totalProducts === 0 ? (
                 <EmptyState
-                  icon="â—‡"
+                  icon="📦"
                   title="Belum ada data produk"
                   description="Tambahkan produk pertama untuk mulai mengelola inventaris."
                 />
@@ -3912,13 +4343,13 @@ async function handleDeleteSupplier(supplier) {
 
               {isLoading ? (
                 <EmptyState
-                  icon="âš "
+                  icon="⚠️"
                   title="Memeriksa stok..."
                   description="Menunggu data dari API."
                 />
               ) : lowStockProducts.length === 0 ? (
                 <EmptyState
-                  icon="âœ“"
+                  icon="✓"
                   title="Tidak ada stok menipis"
                   description={
                     totalProducts === 0
@@ -3955,7 +4386,7 @@ async function handleDeleteSupplier(supplier) {
           <section className="grid gap-5 xl:grid-cols-2">
             <DataPanel
               title="Produk Terbaru"
-              icon="â—‡"
+              icon="📦"
               loading={isLoading}
               empty={totalProducts === 0}
               emptyText="Produk yang ditambahkan akan tampil di sini."
@@ -3988,7 +4419,7 @@ async function handleDeleteSupplier(supplier) {
 
             <DataPanel
               title="Kategori Terbaru"
-              icon="â–¤"
+              icon="📁"
               loading={isLoading}
               empty={totalCategories === 0}
               emptyText="Kategori yang dibuat akan tampil di sini."
@@ -4032,7 +4463,7 @@ async function handleDeleteSupplier(supplier) {
                 onClick={() => openFeature('Stok Masuk')}
                 className="text-left text-xs font-medium text-blue-400 transition hover:text-blue-300 sm:text-right"
               >
-                Lihat Riwayat Stok â†’
+                Lihat Riwayat Stok →
               </button>
             </div>
 
@@ -4046,7 +4477,7 @@ async function handleDeleteSupplier(supplier) {
               </p>
             ) : !stockSummary?.recent_movements?.length ? (
               <EmptyState
-                icon="â†”"
+                icon="↔"
                 title="Belum ada pergerakan stok"
                 description="Aktivitas stok masuk dan keluar akan tampil di sini."
               />
@@ -4113,7 +4544,7 @@ async function handleDeleteSupplier(supplier) {
           </section>
 
           <footer className="flex flex-col gap-2 border-t border-slate-700/60 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-            <p>Retail Management System Â· Versi 1.0</p>
+            <p>Retail Management System · Versi 1.0</p>
             <p>
               Dibangun dengan React, Tailwind CSS, Laravel, dan MySQL
             </p>
@@ -4145,7 +4576,7 @@ async function handleDeleteSupplier(supplier) {
                 }}
                 className="rounded-lg px-3 py-2 text-xl text-slate-400 hover:bg-slate-800 hover:text-white"
               >
-                Ã—
+                ×
               </button>
             </div>
 
@@ -4462,7 +4893,7 @@ async function handleDeleteSupplier(supplier) {
                             {category.name}
                           </td>
                           <td className="max-w-xs px-4 py-3 text-slate-400">
-                            {category.description || 'â€”'}
+                            {category.description || '—'}
                           </td>
                           <td className="px-4 py-3">
                             <span
@@ -4559,7 +4990,7 @@ async function handleDeleteSupplier(supplier) {
                 className="rounded-lg px-3 py-1 text-2xl text-slate-400 hover:bg-slate-800 hover:text-white"
                 aria-label="Tutup form"
               >
-                Ã—
+                ×
               </button>
             </div>
 
@@ -4685,7 +5116,7 @@ async function handleDeleteSupplier(supplier) {
                 className="rounded-lg px-3 py-2 text-xl text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-50"
                 aria-label="Tutup form supplier"
               >
-                Ã—
+                ×
               </button>
             </div>
 
@@ -4984,7 +5415,7 @@ function DataPanel({
 
       {loading ? (
         <EmptyState
-          icon="â—Œ"
+          icon="◉"
           title="Memuat data..."
           description="Mengambil data dari Laravel API."
         />

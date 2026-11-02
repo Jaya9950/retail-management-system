@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\StockMovementController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\PurchaseController;
+use App\Http\Controllers\Api\ReportController;
 
 Route::apiResource('categories', CategoryController::class);
 Route::apiResource('products', ProductController::class);
@@ -18,3 +19,6 @@ Route::get('/sales', [SaleController::class, 'index']);
 Route::post('/sales', [SaleController::class, 'store']);
 Route::get('/purchases', [PurchaseController::class, 'index']);
 Route::post('/purchases', [PurchaseController::class, 'store']);
+Route::get('/reports/summary', [ReportController::class, 'summary']);
+Route::get('/reports/sales', [ReportController::class, 'sales']);
+Route::get('/reports/purchases', [ReportController::class, 'purchases']);

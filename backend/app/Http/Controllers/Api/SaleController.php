@@ -114,10 +114,11 @@ class SaleController extends Controller
                 $price = (float) $product->selling_price;
                 $subtotal = round($price * $quantity, 2);
 
-                $preparedItems[] = [
+               $preparedItems[] = [
                     'product' => $product,
                     'quantity' => $quantity,
                     'price' => $price,
+                    'cost_price' => (float) $product->purchase_price,
                     'subtotal' => $subtotal,
                 ];
 
@@ -167,6 +168,7 @@ class SaleController extends Controller
                     'product_code' => $product->code,
                     'quantity' => $quantity,
                     'price' => $item['price'],
+                    'cost_price' => $item['cost_price'],
                     'subtotal' => $item['subtotal'],
                 ]);
 
