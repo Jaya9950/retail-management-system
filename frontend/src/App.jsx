@@ -1,5 +1,18 @@
 ﻿import { useEffect, useState } from 'react'
 
+async function apiFetch(url, options = {}) {
+  const token = localStorage.getItem('auth_token')
+
+  return fetch(url, {
+    ...options,
+    headers: {
+      Accept: 'application/json',
+      ...options.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+}
+
 const menuGroups = [
   {
     title: 'MENU UTAMA',
@@ -93,6 +106,25 @@ function App() {
 
   const [error, setError] = useState('')
   const [activeMenu, setActiveMenu] = useState('Dashboard')
+
+  const [authChecking, setAuthChecking] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [profilePhoto, setProfilePhoto] = useState(() => localStorage.getItem('profile_photo') || '')
+  const [showProfilePreview, setShowProfilePreview] = useState(false)
+  const [photoScale, setPhotoScale] = useState(1)
+  const [photoPosition, setPhotoPosition] = useState({ x: 0, y: 0 })
+  const [photoDrag, setPhotoDrag] = useState(null)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [authMode, setAuthMode] = useState('login')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [authForm, setAuthForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    password_confirmation: '',
+  })
 
   const [reportSummary, setReportSummary] = useState(null)
   const [reportSales, setReportSales] = useState(null)
@@ -197,92 +229,104 @@ function App() {
   })
 
   useEffect(() => {
-  async function loadCategories() {
-    try {
-      const response = await fetch('/api/categories', {
-        headers: {
-          Accept: 'application/json',
-        },
-      })
+  async function checkAuthentication() {
+    const token = localStorage.getItem('auth_token')
 
-      const result = await response.json()
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Gagal mengambil data kategori.')
-      }
-
-      setCategories(result.data ?? [])
-    } catch (err) {
-      setError(err.message || 'Terjadi kesalahan saat mengambil kategori.')
-    }
-  }
-
-  loadCategories()
-}, [])
-
-  useEffect(() => {
-    if (activeMenu !== 'Supplier') return
-
-    refreshSuppliers(supplierPage)
-  }, [activeMenu, supplierPage, supplierPerPage, supplierSearch])
-
-    useEffect(() => {
-    if (activeMenu !== 'Pembelian') return
-
-    refreshPurchases(purchasePage)
-  }, [activeMenu, purchasePage, purchaseSearch])
-
-  useEffect(() => {
-    if (activeMenu !== 'Riwayat Penjualan') return
-
-    refreshSales(salesPage)
-  }, [activeMenu, salesPage, salesSearch])
-
-  useEffect(() => {
-  if (activeMenu !== 'Produk') return
-
-    refreshProducts(productPage)
-  }, [activeMenu, productPage, productPerPage, productSearch])
-
-  useEffect(() => {
-    if (
-      activeMenu !== 'Stok Masuk' &&
-      activeMenu !== 'Stok Keluar'
-    ) {
+    if (!token) {
+      setAuthChecking(false)
       return
     }
 
-    refreshStockMovements(stockPage)
-  }, [
-    activeMenu,
-    stockPage,
-    stockPerPage,
-    stockSearch,
-    stockDateFrom,
-    stockDateTo,
-  ])
+    try {
+      const response = await apiFetch('/api/user')
+      const result = await response.json()
 
-    useEffect(() => {
-    if (activeMenu !== 'Dashboard') return
+      if (!response.ok) {
+        localStorage.removeItem('auth_token')
+        setIsAuthenticated(false)
+        setCurrentUser(null)
+        return
+      }
 
-    refreshStockSummary()
-  }, [activeMenu])
+      setCurrentUser(result)
+      setIsAuthenticated(true)
+    } catch (error) {
+      localStorage.removeItem('auth_token')
+      setIsAuthenticated(false)
+      setCurrentUser(null)
+    } finally {
+      setAuthChecking(false)
+    }
+  }
+
+  checkAuthentication()
+}, [])
 
   useEffect(() => {
-  if (activeMenu !== 'Laporan') return
+  if (!isAuthenticated || activeMenu !== 'Supplier') return
 
-  refreshReport()
+  refreshSuppliers(supplierPage)
+}, [isAuthenticated, activeMenu, supplierPage, supplierPerPage, supplierSearch])
+
+   useEffect(() => {
+  if (!isAuthenticated || activeMenu !== 'Pembelian') return
+
+  refreshPurchases(purchasePage)
+  }, [isAuthenticated, activeMenu, purchasePage, purchaseSearch])
+
+  useEffect(() => {
+  if (!isAuthenticated || activeMenu !== 'Riwayat Penjualan') return
+
+  refreshSales(salesPage)
+  }, [isAuthenticated, activeMenu, salesPage, salesSearch])
+
+  useEffect(() => {
+  if (!isAuthenticated || activeMenu !== 'Produk') return
+
+  refreshProducts(productPage)
+  }, [isAuthenticated, activeMenu, productPage, productPerPage, productSearch])
+
+  useEffect(() => {
+  if (
+    !isAuthenticated ||
+    (activeMenu !== 'Stok Masuk' && activeMenu !== 'Stok Keluar')
+  ) {
+    return
+  }
+
+  refreshStockMovements(stockPage)
 }, [
+  isAuthenticated,
   activeMenu,
-  reportDateFrom,
-  reportDateTo,
-  reportSalesPage,
-  reportPurchasesPage,
+  stockPage,
+  stockPerPage,
+  stockSearch,
+  stockDateFrom,
+  stockDateTo,
 ])
+
+    useEffect(() => {
+  if (!isAuthenticated || activeMenu !== 'Dashboard') return
+
+  refreshStockSummary()
+  }, [isAuthenticated, activeMenu])
+
+  useEffect(() => {
+  if (!isAuthenticated || activeMenu !== 'Laporan') return
+
+    refreshReport()
+  }, [
+    isAuthenticated,
+    activeMenu,
+    reportDateFrom,
+    reportDateTo,
+    reportSalesPage,
+    reportPurchasesPage,
+  ])
 
   // Mengambil produk untuk halaman Kasir
   useEffect(() => {
-    if (activeMenu !== 'Penjualan') return
+  if (!isAuthenticated || activeMenu !== 'Penjualan') return
 
     let cancelled = false
 
@@ -290,7 +334,7 @@ function App() {
       try {
         setSaleError('')
 
-        const response = await fetch('/api/products?per_page=100')
+        const response = await apiFetch('/api/products?per_page=100')
         const result = await response.json()
 
         if (!response.ok) {
@@ -318,7 +362,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [activeMenu])
+  }, [isAuthenticated, activeMenu])
 
   // Menambahkan produk ke keranjang kasir
   function addSaleItem(product) {
@@ -535,7 +579,7 @@ function App() {
       try {
         const cartSnapshot = saleCart.map((item) => ({ ...item }))
 
-        const response = await fetch('/api/sales', {
+        const response = await apiFetch('/api/sales', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -622,7 +666,7 @@ function App() {
     try {
       const cartSnapshot = purchaseCart.map((item) => ({ ...item }))
 
-      const response = await fetch('/api/purchases', {
+      const response = await apiFetch('/api/purchases', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -729,7 +773,7 @@ function App() {
     }
 
   async function refreshProducts() {
-    const response = await fetch('/api/products', {
+    const response = await apiFetch('/api/products', {
       headers: { Accept: 'application/json' },
     })
 
@@ -753,7 +797,7 @@ function App() {
         search: supplierSearch.trim(),
       })
 
-      const response = await fetch(`/api/suppliers?${params}`, {
+      const response = await apiFetch(`/api/suppliers?${params}`, {
         headers: { Accept: 'application/json' },
       })
 
@@ -785,7 +829,7 @@ function App() {
         search: purchaseSearch.trim(),
       })
 
-      const response = await fetch(`/api/purchases?${params.toString()}`, {
+      const response = await apiFetch(`/api/purchases?${params.toString()}`, {
         headers: {
           Accept: 'application/json',
         },
@@ -819,7 +863,7 @@ function App() {
         search: salesSearch.trim(),
       })
 
-      const response = await fetch(`/api/sales?${params.toString()}`, {
+      const response = await apiFetch(`/api/sales?${params.toString()}`, {
         headers: {
           Accept: 'application/json',
         },
@@ -866,7 +910,7 @@ function App() {
         params.set('date_to', stockDateTo)
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/stock-movements?${params}`,
         {
           headers: {
@@ -925,13 +969,13 @@ function App() {
 
       const [summaryResponse, salesResponse, purchasesResponse] =
         await Promise.all([
-          fetch(`/api/reports/summary${summaryQuery ? `?${summaryQuery}` : ''}`, {
+          apiFetch(`/api/reports/summary${summaryQuery ? `?${summaryQuery}` : ''}`, {
             headers: { Accept: 'application/json' },
           }),
-          fetch(`/api/reports/sales?${salesQuery}`, {
+          apiFetch(`/api/reports/sales?${salesQuery}`, {
             headers: { Accept: 'application/json' },
           }),
-          fetch(`/api/reports/purchases?${purchasesQuery}`, {
+          apiFetch(`/api/reports/purchases?${purchasesQuery}`, {
             headers: { Accept: 'application/json' },
           }),
         ])
@@ -970,7 +1014,7 @@ function App() {
     setStockSummaryError('')
 
     try {
-      const response = await fetch('/api/dashboard/stock-summary', {
+      const response = await apiFetch('/api/dashboard/stock-summary', {
         headers: {
           Accept: 'application/json',
         },
@@ -1001,10 +1045,10 @@ function App() {
 
     try {
       const [productResponse, supplierResponse] = await Promise.all([
-        fetch('/api/products?per_page=100', {
+        apiFetch('/api/products?per_page=100', {
           headers: { Accept: 'application/json' },
         }),
-        fetch('/api/suppliers?per_page=100', {
+        apiFetch('/api/suppliers?per_page=100', {
           headers: { Accept: 'application/json' },
         }),
       ])
@@ -1071,7 +1115,7 @@ function App() {
         payload.supplier_id = Number(stockForm.supplier_id)
       }
 
-      const response = await fetch('/api/stock-movements', {
+      const response = await apiFetch('/api/stock-movements', {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -1113,7 +1157,7 @@ function App() {
       await refreshStockMovements(1)
 
       // Perbarui daftar produk agar stok terbaru tampil di halaman Produk.
-      const productResponse = await fetch('/api/products', {
+      const productResponse = await apiFetch('/api/products', {
         headers: { Accept: 'application/json' },
       })
 
@@ -1185,7 +1229,7 @@ function App() {
 
       const method = editingSupplierId ? 'PUT' : 'POST'
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method,
         headers: {
           Accept: 'application/json',
@@ -1234,7 +1278,7 @@ async function handleDeleteSupplier(supplier) {
   setSupplierMessage('')
 
   try {
-    const response = await fetch(`/api/suppliers/${supplier.id}`, {
+    const response = await apiFetch(`/api/suppliers/${supplier.id}`, {
       method: 'DELETE',
       headers: {
         Accept: 'application/json',
@@ -1332,7 +1376,7 @@ async function handleDeleteSupplier(supplier) {
         is_active: Boolean(productForm.is_active),
       }
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isEditing ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1385,7 +1429,7 @@ async function handleDeleteSupplier(supplier) {
     setProductMessage('')
 
     try {
-      const response = await fetch(`/api/products/${product.id}`, {
+      const response = await apiFetch(`/api/products/${product.id}`, {
         method: 'DELETE',
         headers: { Accept: 'application/json' },
       })
@@ -1436,7 +1480,7 @@ async function handleDeleteSupplier(supplier) {
         ? `/api/categories/${editingCategoryId}`
         : '/api/categories'
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isEditing ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1458,7 +1502,7 @@ async function handleDeleteSupplier(supplier) {
         throw new Error(result.message || 'Gagal menyimpan kategori.')
       }
 
-      const refreshResponse = await fetch('/api/categories')
+      const refreshResponse = await apiFetch('/api/categories')
 
       if (!refreshResponse.ok) {
         throw new Error('Data tersimpan, tetapi daftar gagal diperbarui.')
@@ -1494,7 +1538,7 @@ async function handleDeleteSupplier(supplier) {
         search: productSearch.trim(),
       })
 
-      const response = await fetch(`/api/products?${params}`, {
+      const response = await apiFetch(`/api/products?${params}`, {
         headers: {
           Accept: 'application/json',
         },
@@ -1538,7 +1582,7 @@ async function handleDeleteSupplier(supplier) {
     setCategoryMessage('')
 
     try {
-      const response = await fetch(`/api/categories/${category.id}`, {
+      const response = await apiFetch(`/api/categories/${category.id}`, {
         method: 'DELETE',
         headers: { Accept: 'application/json' },
       })
@@ -1549,7 +1593,7 @@ async function handleDeleteSupplier(supplier) {
         throw new Error(result.message || 'Gagal menghapus kategori.')
       }
 
-      const refreshResponse = await fetch('/api/categories')
+      const refreshResponse = await apiFetch('/api/categories')
 
       if (!refreshResponse.ok) {
         throw new Error('Kategori terhapus, tetapi daftar gagal diperbarui.')
@@ -1579,9 +1623,225 @@ async function handleDeleteSupplier(supplier) {
     window.print()
   }
 
-  const isLoading = categories === null || products === null
+  async function handleAuthSubmit(event) {
+  event.preventDefault()
 
+  setAuthLoading(true)
+  setAuthError('')
+
+  const endpoint =
+    authMode === 'login' ? '/api/login' : '/api/register'
+
+  try {
+    const response = await apiFetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(authForm),
+    })
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(
+        result.message || 'Autentikasi gagal. Periksa kembali data.'
+      )
+    }
+
+    localStorage.setItem('auth_token', result.token)
+    setCurrentUser(result.user)
+    setIsAuthenticated(true)
+
+    setAuthForm({
+      name: '',
+      email: '',
+      password: '',
+      password_confirmation: '',
+    })
+
+    setActiveMenu('Dashboard')
+  } catch (error) {
+    setAuthError(error.message || 'Terjadi kesalahan.')
+  } finally {
+    setAuthLoading(false)
+  }
+}
+
+async function handleLogout() {
+  try {
+    await apiFetch('/api/logout', {
+      method: 'POST',
+    })
+  } catch (error) {
+    console.error('Logout error:', error)
+  } finally {
+    localStorage.removeItem('auth_token')
+    setIsAuthenticated(false)
+    setCurrentUser(null)
+    setActiveMenu('Dashboard')
+    setCategories(null)
+    setProducts(null)
+    setSuppliers(null)
+    setPurchases(null)
+    setStockMovements([])
+    setSaleProducts([])
+    setSaleCart([])
+    setSaleMessage('')
+    setSaleError('')
+    setError('')
+  }
+}
+
+const isLoading = categories === null || products === null
+
+if (authChecking) {
   return (
+    <div className="flex min-h-screen items-center justify-center bg-[#081426] text-slate-300">
+      <div className="text-center">
+        <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
+        <p className="text-sm">Memeriksa autentikasi...</p>
+      </div>
+    </div>
+  )
+}
+
+if (!isAuthenticated) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#081426] px-4 py-10 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-slate-700/60 bg-[#0b172b] p-8 shadow-2xl shadow-black/30">
+        <div className="mb-8 text-center">
+          <div className="mb-3 text-4xl text-indigo-400">◈</div>
+          <h1 className="text-2xl font-bold">
+            Retail<span className="text-indigo-400">System</span>
+          </h1>
+          <p className="mt-2 text-sm text-slate-400">
+            {authMode === 'login'
+              ? 'Masuk ke akun Anda untuk melanjutkan'
+              : 'Buat akun untuk mengakses sistem'}
+          </p>
+        </div>
+
+        <form onSubmit={handleAuthSubmit} className="space-y-5">
+          {authMode === 'register' && (
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">
+                Nama Lengkap
+              </label>
+              <input
+                required
+                type="text"
+                value={authForm.name}
+                onChange={(e) =>
+                  setAuthForm({ ...authForm, name: e.target.value })
+                }
+                placeholder="Masukkan nama lengkap"
+                className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="mb-2 block text-sm text-slate-300">
+              Email
+            </label>
+            <input
+              required
+              type="email"
+              value={authForm.email}
+              onChange={(e) =>
+                setAuthForm({ ...authForm, email: e.target.value })
+              }
+              placeholder="nama@email.com"
+              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm text-slate-300">
+              Password
+            </label>
+            <input
+              required
+              type="password"
+              minLength={8}
+              value={authForm.password}
+              onChange={(e) =>
+                setAuthForm({ ...authForm, password: e.target.value })
+              }
+              placeholder="Minimal 8 karakter"
+              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
+            />
+          </div>
+
+          {authMode === 'register' && (
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">
+                Konfirmasi Password
+              </label>
+              <input
+                required
+                type="password"
+                minLength={8}
+                value={authForm.password_confirmation}
+                onChange={(e) =>
+                  setAuthForm({
+                    ...authForm,
+                    password_confirmation: e.target.value,
+                  })
+                }
+                placeholder="Ulangi password"
+                className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
+              />
+            </div>
+          )}
+
+          {authError && (
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              {authError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={authLoading}
+            className="w-full rounded-xl bg-indigo-600 py-3 font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {authLoading
+              ? 'Memproses...'
+              : authMode === 'login'
+                ? 'Masuk'
+                : 'Daftar'}
+          </button>
+        </form>
+
+        <div className="mt-6 text-center text-sm text-slate-400">
+          {authMode === 'login'
+            ? 'Belum punya akun?'
+            : 'Sudah punya akun?'}
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode(authMode === 'login' ? 'register' : 'login')
+              setAuthError('')
+              setAuthForm({
+                name: '',
+                email: '',
+                password: '',
+                password_confirmation: '',
+              })
+            }}
+            className="ml-2 font-semibold text-indigo-400 hover:text-indigo-300"
+          >
+            {authMode === 'login' ? 'Daftar sekarang' : 'Masuk di sini'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+return (
     <div className="min-h-screen bg-[#081426] text-slate-100">
       {sidebarOpen && (
         <button
@@ -1692,15 +1952,230 @@ async function handleDeleteSupplier(supplier) {
             />
           </div>
 
-          <div className="ml-auto hidden items-center gap-3 sm:flex">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-lg">
-              ♙
-            </div>
-            <div>
+          <div className="relative ml-auto">
+          <button
+            type="button"
+            onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+            className="flex items-center gap-3 rounded-xl border border-slate-700/60 bg-slate-800/50 p-2 transition hover:bg-slate-800"
+          >
+            {profilePhoto ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false)
+                      setShowProfilePreview(true)
+                    }}
+                    className="rounded-full transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    title="Lihat foto profil"
+                  >
+                    <img
+                      src={profilePhoto}
+                      alt="Foto profil"
+                      className="h-10 w-10 rounded-full border border-slate-600 object-cover"
+                    />
+                  </button>
+                ) : (
+              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-indigo-600 text-lg font-bold text-white">
+                A
+              </div>
+            )}
+
+            <div className="hidden text-left sm:block">
               <p className="text-sm font-semibold">Administrator</p>
               <p className="text-xs text-slate-500">Retail Management</p>
             </div>
+
+            <span className="text-xs text-slate-400">⌄</span>
+          </button>
+
+          {profileMenuOpen && (
+            <div className="absolute right-0 top-full z-[80] mt-3 w-64 overflow-hidden rounded-xl border border-slate-700 bg-[#0b172b] shadow-2xl">
+              <div className="border-b border-slate-700/60 p-4">
+                <p className="font-semibold text-white">Administrator</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Retail Management
+                </p>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-sm text-slate-300 transition hover:bg-slate-800">
+                <span className="text-lg">📷</span>
+                <span>Ubah foto profil</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+
+                    if (!file) return
+
+                    if (!file.type.startsWith('image/')) {
+                      alert('Pilih file gambar.')
+                      return
+                    }
+
+                    if (file.size > 2 * 1024 * 1024) {
+                      alert('Ukuran foto maksimal 2 MB.')
+                      e.target.value = ''
+                      return
+                    }
+
+                    const reader = new FileReader()
+
+                    reader.onload = () => {
+                      const image = reader.result
+                      localStorage.setItem('profile_photo', image)
+                      setProfilePhoto(image)
+                    }
+
+                    reader.readAsDataURL(file)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+
+              {profilePhoto && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem('profile_photo')
+                    setProfilePhoto('')
+                  }}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-sm text-slate-300 transition hover:bg-slate-800"
+                >
+                  <span>🗑️</span>
+                  Hapus foto profil
+                </button>
+              )}
+
+              <div className="border-t border-slate-700/60 p-2">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-red-400 transition hover:bg-red-500/10"
+                >
+                  <span>↪</span>
+                  Logout
+                </button>
+              </div>
+            </div>
+          )}
+
+      {showProfilePreview && profilePhoto && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+          onClick={() => {
+            setShowProfilePreview(false)
+            setPhotoScale(1)
+            setPhotoPosition({ x: 0, y: 0 })
+          }}
+        >
+          <div
+            className="relative w-full max-w-5xl rounded-2xl border border-slate-700 bg-[#0b172b] p-4 shadow-2xl"
+            onClick={() => {
+              setShowProfilePreview(false)
+              setPhotoScale(1)
+              setPhotoPosition({ x: 0, y: 0 })
+            }}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold text-white">Foto Profil</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Administrator · Retail Management
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfilePreview(false)
+                  setPhotoScale(1)
+                  setPhotoPosition({ x: 0, y: 0 })
+                }}
+                className="rounded-lg px-3 py-1 text-xl text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="mb-3 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPhotoScale((s) => Math.max(1, s - 0.25))}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-white transition hover:bg-slate-700"
+              >
+                −
+              </button>
+
+              <span className="min-w-16 text-center text-sm text-slate-300">
+                {Math.round(photoScale * 100)}%
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setPhotoScale((s) => Math.min(3, s + 0.25))}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-white transition hover:bg-slate-700"
+              >
+                +
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoScale(1)
+                  setPhotoPosition({ x: 0, y: 0 })
+                }}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-700"
+              >
+                Reset
+              </button>
+            </div>
+            <div
+              className="mx-auto flex aspect-square w-full max-w-[min(65vh,600px)] touch-none cursor-grab items-center justify-center overflow-hidden rounded-2xl border border-slate-700 bg-black/40 p-5 active:cursor-grabbing"
+              style={{
+                transform: `translate(${photoPosition.x}px, ${photoPosition.y}px)`,
+                transition: photoDrag ? 'none' : 'transform 150ms ease',
+              }}
+              onPointerDown={(e) => {
+                setPhotoDrag({
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  originX: photoPosition.x,
+                  originY: photoPosition.y,
+                })
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }}
+              onPointerMove={(e) => {
+                if (!photoDrag) return
+
+                setPhotoPosition({
+                  x: photoDrag.originX + e.clientX - photoDrag.startX,
+                  y: photoDrag.originY + e.clientY - photoDrag.startY,
+                })
+              }}
+              onPointerUp={() => setPhotoDrag(null)}
+              onPointerCancel={() => setPhotoDrag(null)}
+            >
+              <img
+                src={profilePhoto}
+                alt="Preview foto profil"
+                draggable={false}
+                style={{
+                  transform: `scale(${photoScale})`,
+                  transition: 'transform 150ms ease',
+                }}
+                className="pointer-events-none max-h-full max-w-full select-none object-contain"
+              />
+            </div>
+
+            <p className="mt-3 text-center text-xs text-slate-500">
+                  Geser kanvas untuk menyesuaikan posisi. Gunakan tombol + dan − untuk zoom. Klik di luar foto untuk menutup.
+            </p>
           </div>
+        </div>
+      )}
+        </div>
         </header>
 
         <main className="space-y-7 p-4 sm:p-6 lg:p-8">
