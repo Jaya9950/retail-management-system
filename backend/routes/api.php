@@ -10,28 +10,46 @@ use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\PurchaseController;
 use App\Http\Controllers\Api\ReportController;
 
+// Endpoint publik
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 
+// Endpoint yang membutuhkan autentikasi
 Route::middleware('auth:sanctum')->group(function () {
+
     Route::get('/user', [AuthController::class, 'profile']);
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::middleware('role:admin,kasir,pengelola_stok')->group(function () {
+    Route::get('products', [ProductController::class, 'index']);});
 
-    Route::apiResource('categories', CategoryController::class);
-    Route::apiResource('products', ProductController::class);
-    Route::apiResource('suppliers', SupplierController::class);
+    // Admin dan Pengelola Stok
+    Route::middleware('role:admin,pengelola_stok')->group(function () {
 
-    Route::get('stock-movements', [StockMovementController::class, 'index']);
-    Route::post('stock-movements', [StockMovementController::class, 'store']);
-    Route::get('dashboard/stock-summary', [StockMovementController::class, 'summary']);
+        Route::apiResource('categories', CategoryController::class);
+        Route::apiResource('products', ProductController::class)->except(['index']);
+        Route::apiResource('suppliers', SupplierController::class);
 
-    Route::get('/sales', [SaleController::class, 'index']);
-    Route::post('/sales', [SaleController::class, 'store']);
+        Route::get('stock-movements', [StockMovementController::class, 'index']);
+        Route::post('stock-movements', [StockMovementController::class, 'store']);
+        Route::get('dashboard/stock-summary', [StockMovementController::class, 'summary']);
 
-    Route::get('/purchases', [PurchaseController::class, 'index']);
-    Route::post('/purchases', [PurchaseController::class, 'store']);
+        Route::get('/purchases', [PurchaseController::class, 'index']);
+        Route::post('/purchases', [PurchaseController::class, 'store']);
+    });
 
-    Route::get('/reports/summary', [ReportController::class, 'summary']);
-    Route::get('/reports/sales', [ReportController::class, 'sales']);
-    Route::get('/reports/purchases', [ReportController::class, 'purchases']);
+    // Admin dan Kasir
+    Route::middleware('role:admin,kasir')->group(function () {
+
+        Route::get('/sales', [SaleController::class, 'index']);
+        Route::post('/sales', [SaleController::class, 'store']);
+    });
+
+    // Khusus Admin
+    Route::middleware('role:admin')->group(function () {
+
+        Route::get('/reports/summary', [ReportController::class, 'summary']);
+        Route::get('/reports/sales', [ReportController::class, 'sales']);
+        Route::get('/reports/purchases', [ReportController::class, 'purchases']);
+    });
+
 });

@@ -52,6 +52,24 @@ const menuGroups = [
   },
 ]
 
+const roleMenuAccess = {
+  Dashboard: ['admin', 'kasir', 'pengelola_stok'],
+
+  Kategori: ['admin', 'pengelola_stok'],
+  Produk: ['admin', 'pengelola_stok'],
+  Supplier: ['admin', 'pengelola_stok'],
+
+  Pembelian: ['admin', 'pengelola_stok'],
+  Penjualan: ['admin', 'kasir'],
+  'Riwayat Penjualan': ['admin', 'kasir'],
+
+  'Stok Masuk': ['admin', 'pengelola_stok'],
+  'Stok Keluar': ['admin', 'pengelola_stok'],
+
+  Laporan: ['admin'],
+  Pengaturan: ['admin'],
+}
+
 function App() {
   const [categories, setCategories] = useState(null)
   const [products, setProducts] = useState(null)
@@ -248,7 +266,7 @@ function App() {
         return
       }
 
-      setCurrentUser(result)
+      setCurrentUser(result.user)
       setIsAuthenticated(true)
     } catch (error) {
       localStorage.removeItem('auth_token')
@@ -1876,14 +1894,24 @@ return (
         </div>
 
         <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-          {menuGroups.map((group) => (
+          {menuGroups
+            .filter((group) =>
+              group.items.some((item) =>
+                roleMenuAccess[item.label]?.includes(currentUser?.role)
+              )
+            )
+            .map((group) => (
             <div key={group.title}>
               <p className="mb-2 px-3 text-[10px] font-bold tracking-[0.18em] text-slate-500">
                 {group.title}
               </p>
 
               <div className="space-y-1">
-                {group.items.map((item) => (
+                {group.items
+                  .filter((item) =>
+                    roleMenuAccess[item.label]?.includes(currentUser?.role)
+                  )
+                  .map((item) => (
                   <button
                     key={item.label}
                     onClick={() => selectMenu(item.label)}

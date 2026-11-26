@@ -16,6 +16,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'role' => ['prohibited'],
         ]);
 
         $user = User::create([
@@ -23,6 +24,8 @@ class AuthController extends Controller
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
         ]);
+
+        $user->refresh();
 
         $token = $user->createToken('retail-management-token')->plainTextToken;
 
