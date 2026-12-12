@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use Illuminate\Support\Facades\Password;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -74,5 +75,65 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Logout berhasil.',
         ]);
+    }
+
+
+    public function forgotPassword(Request $request)
+    {
+        $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $status = Password::sendResetLink(
+            $request->only('email')
+        );
+
+        if ($status === Password::RESET_LINK_SENT) {
+            return response()->json([
+                'message' => 'Jika email terdaftar, tautan reset password akan dikirim.',
+            ]);
+        }
+
+        if ($status === Password::RESET_THROTTLED) {
+            return response()->json([
+                'message' => 'Tunggu 60 detik sebelum meminta tautan reset kembali.',
+            ], 429);
+        }
+
+        // Tidak membocorkan apakah email terdaftar.
+        return response()->json([
+            'message' => 'Jika email terdaftar, tautan reset password akan dikirim.',
+        ]);
+    }
+
+    public function resetPassword(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'token' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $status = Password::reset(
+            $validated,
+            function ($user, $password) {
+                $user->forceFill([
+                    'password' => $password,
+                ])->save();
+
+                // Cabut seluruh token Sanctum lama.
+                $user->tokens()->delete();
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return response()->json([
+                'message' => 'Password berhasil diperbarui. Silakan login kembali.',
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Tautan reset tidak valid atau sudah kedaluwarsa.',
+        ], 422);
     }
 }

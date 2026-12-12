@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
@@ -13,6 +14,10 @@ use App\Http\Controllers\Api\ReportController;
 // Endpoint publik
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+
+// Endpoint lupa dan reset password
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
 // Endpoint yang membutuhkan autentikasi
 Route::middleware('auth:sanctum')->group(function () {

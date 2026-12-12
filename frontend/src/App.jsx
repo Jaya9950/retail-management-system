@@ -74,6 +74,11 @@ function App() {
   const [categories, setCategories] = useState(null)
   const [products, setProducts] = useState(null)
 
+  // State ringkasan Dashboard
+  const [dashboardCategoryTotal, setDashboardCategoryTotal] = useState(null)
+  const [dashboardProductTotal, setDashboardProductTotal] = useState(null)
+  const [dashboardLowStockProducts, setDashboardLowStockProducts] = useState([])
+
   // State Dashboard
   const [stockSummary, setStockSummary] = useState(null)
   const [stockSummaryLoading, setStockSummaryLoading] = useState(false)
@@ -137,12 +142,29 @@ function App() {
   const [authMode, setAuthMode] = useState('login')
   const [authLoading, setAuthLoading] = useState(false)
   const [authError, setAuthError] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
+  const [resetToken, setResetToken] = useState('')
   const [authForm, setAuthForm] = useState({
     name: '',
     email: '',
     password: '',
     password_confirmation: '',
   })
+
+    useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get('token')
+    const email = params.get('email')
+
+    if (window.location.pathname === '/reset-password' && token && email) {
+      setAuthMode('reset')
+      setResetToken(token)
+      setAuthForm((prev) => ({
+        ...prev,
+        email,
+      }))
+    }
+  }, [])
 
   const [reportSummary, setReportSummary] = useState(null)
   const [reportSales, setReportSales] = useState(null)
@@ -326,8 +348,9 @@ function App() {
     useEffect(() => {
   if (!isAuthenticated || activeMenu !== 'Dashboard') return
 
+  refreshDashboardData()
   refreshStockSummary()
-  }, [isAuthenticated, activeMenu])
+}, [isAuthenticated, activeMenu, currentUser?.role])
 
   useEffect(() => {
   if (!isAuthenticated || activeMenu !== 'Laporan') return
@@ -745,14 +768,18 @@ function App() {
     }
   }
 
-  const totalCategories = categories?.length ?? 0
-  const totalProducts = products?.length ?? 0
+  const roleLabel =
+  currentUser?.role === 'admin'
+    ? 'Administrator'
+    : currentUser?.role === 'kasir'
+      ? 'Kasir'
+      : currentUser?.role === 'pengelola_stok'
+        ? 'Pengelola Stok'
+        : 'Pengguna'
 
-  const lowStockProducts =
-    products?.filter(
-      (product) =>
-        Number(product.stock) <= Number(product.minimum_stock)
-    ) ?? []
+  const totalCategories = dashboardCategoryTotal ?? 0
+  const totalProducts = dashboardProductTotal ?? 0
+  const lowStockProducts = dashboardLowStockProducts
 
   const filteredProducts =
     products?.filter((product) =>
@@ -787,6 +814,61 @@ function App() {
         setShowCategoryList(true)
         setCategoryMessage('')
         setCategoryError('')
+      }
+    }
+
+    async function refreshDashboardData() {
+      try {
+        const requests = [
+          apiFetch('/api/products?per_page=100', {
+            headers: { Accept: 'application/json' },
+          }),
+        ]
+
+        // Kategori hanya bisa diakses admin dan pengelola stok
+        const canViewCategories = ['admin', 'pengelola_stok'].includes(
+          currentUser?.role
+        )
+
+        if (canViewCategories) {
+          requests.push(
+            apiFetch('/api/categories', {
+              headers: { Accept: 'application/json' },
+            })
+          )
+        }
+
+        const responses = await Promise.all(requests)
+        const productResponse = responses[0]
+
+        if (!productResponse.ok) {
+          throw new Error('Gagal mengambil ringkasan produk.')
+        }
+
+        const productResult = await productResponse.json()
+
+        setDashboardProductTotal(productResult.total ?? 0)
+        setDashboardLowStockProducts(
+          (productResult.data ?? []).filter(
+            (product) =>
+              Number(product.stock) <= Number(product.minimum_stock)
+          )
+        )
+
+        if (canViewCategories) {
+          const categoryResponse = responses[1]
+
+          if (!categoryResponse.ok) {
+            throw new Error('Gagal mengambil ringkasan kategori.')
+          }
+
+          const categoryResult = await categoryResponse.json()
+          setDashboardCategoryTotal(categoryResult.total ?? 0)
+        } else {
+          setDashboardCategoryTotal(0)
+        }
+      } catch (error) {
+        console.error('Dashboard summary error:', error)
       }
     }
 
@@ -1687,6 +1769,90 @@ async function handleDeleteSupplier(supplier) {
   }
 }
 
+
+async function handleForgotPassword(event) {
+  event.preventDefault()
+
+  setAuthLoading(true)
+  setAuthError('')
+  setAuthMessage('')
+
+  try {
+    const response = await apiFetch('/api/forgot-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        email: authForm.email,
+      }),
+    })
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(
+        result.message || 'Gagal meminta tautan reset password.'
+      )
+    }
+
+    setAuthMessage(result.message)
+  } catch (error) {
+    setAuthError(error.message || 'Terjadi kesalahan.')
+  } finally {
+    setAuthLoading(false)
+  }
+}
+
+async function handleResetPassword(event) {
+  event.preventDefault()
+
+  setAuthLoading(true)
+  setAuthError('')
+  setAuthMessage('')
+
+  try {
+    const response = await apiFetch('/api/reset-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        email: authForm.email,
+        token: resetToken,
+        password: authForm.password,
+        password_confirmation: authForm.password_confirmation,
+      }),
+    })
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(
+        result.message || 'Gagal memperbarui password.'
+      )
+    }
+
+    setAuthMode('login')
+    setAuthForm({
+      name: '',
+      email: authForm.email,
+      password: '',
+      password_confirmation: '',
+    })
+    setAuthMessage(result.message)
+    setResetToken('')
+    window.history.replaceState({}, document.title, '/')
+  } catch (error) {
+    setAuthError(error.message || 'Terjadi kesalahan.')
+  } finally {
+    setAuthLoading(false)
+  }
+}
+
+
 async function handleLogout() {
   try {
     await apiFetch('/api/logout', {
@@ -1712,7 +1878,9 @@ async function handleLogout() {
   }
 }
 
-const isLoading = categories === null || products === null
+const isLoading =
+  dashboardCategoryTotal === null ||
+  dashboardProductTotal === null
 
 if (authChecking) {
   return (
@@ -1726,6 +1894,11 @@ if (authChecking) {
 }
 
 if (!isAuthenticated) {
+  const isLogin = authMode === 'login'
+  const isRegister = authMode === 'register'
+  const isForgot = authMode === 'forgot'
+  const isReset = authMode === 'reset'
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#081426] px-4 py-10 text-slate-100">
       <div className="w-full max-w-md rounded-2xl border border-slate-700/60 bg-[#0b172b] p-8 shadow-2xl shadow-black/30">
@@ -1735,14 +1908,24 @@ if (!isAuthenticated) {
             Retail<span className="text-indigo-400">System</span>
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            {authMode === 'login'
-              ? 'Masuk ke akun Anda untuk melanjutkan'
-              : 'Buat akun untuk mengakses sistem'}
+            {isLogin && 'Masuk ke akun Anda untuk melanjutkan'}
+            {isRegister && 'Buat akun untuk mengakses sistem'}
+            {isForgot && 'Masukkan email untuk menerima tautan reset password'}
+            {isReset && 'Buat password baru untuk akun Anda'}
           </p>
         </div>
 
-        <form onSubmit={handleAuthSubmit} className="space-y-5">
-          {authMode === 'register' && (
+        <form
+          onSubmit={
+            isForgot
+              ? handleForgotPassword
+              : isReset
+                ? handleResetPassword
+                : handleAuthSubmit
+          }
+          className="space-y-5"
+        >
+          {isRegister && (
             <div>
               <label className="mb-2 block text-sm text-slate-300">
                 Nama Lengkap
@@ -1767,33 +1950,36 @@ if (!isAuthenticated) {
             <input
               required
               type="email"
+              readOnly={isReset}
               value={authForm.email}
               onChange={(e) =>
                 setAuthForm({ ...authForm, email: e.target.value })
               }
               placeholder="nama@email.com"
-              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500 read-only:opacity-60"
             />
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm text-slate-300">
-              Password
-            </label>
-            <input
-              required
-              type="password"
-              minLength={8}
-              value={authForm.password}
-              onChange={(e) =>
-                setAuthForm({ ...authForm, password: e.target.value })
-              }
-              placeholder="Minimal 8 karakter"
-              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
-            />
-          </div>
+          {!isForgot && (
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">
+                {isReset ? 'Password Baru' : 'Password'}
+              </label>
+              <input
+                required
+                type="password"
+                minLength={8}
+                value={authForm.password}
+                onChange={(e) =>
+                  setAuthForm({ ...authForm, password: e.target.value })
+                }
+                placeholder="Minimal 8 karakter"
+                className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
+              />
+            </div>
+          )}
 
-          {authMode === 'register' && (
+          {(isRegister || isReset) && (
             <div>
               <label className="mb-2 block text-sm text-slate-300">
                 Konfirmasi Password
@@ -1809,7 +1995,7 @@ if (!isAuthenticated) {
                     password_confirmation: e.target.value,
                   })
                 }
-                placeholder="Ulangi password"
+                placeholder="Ulangi password baru"
                 className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm outline-none transition focus:border-indigo-500"
               />
             </div>
@@ -1821,6 +2007,12 @@ if (!isAuthenticated) {
             </div>
           )}
 
+          {authMessage && (
+            <div className="rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-400">
+              {authMessage}
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={authLoading}
@@ -1828,37 +2020,83 @@ if (!isAuthenticated) {
           >
             {authLoading
               ? 'Memproses...'
-              : authMode === 'login'
+              : isLogin
                 ? 'Masuk'
-                : 'Daftar'}
+                : isRegister
+                  ? 'Daftar'
+                  : isForgot
+                    ? 'Kirim Tautan Reset'
+                    : 'Simpan Password Baru'}
           </button>
         </form>
 
-        <div className="mt-6 text-center text-sm text-slate-400">
-          {authMode === 'login'
-            ? 'Belum punya akun?'
-            : 'Sudah punya akun?'}
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode(authMode === 'login' ? 'register' : 'login')
-              setAuthError('')
-              setAuthForm({
-                name: '',
-                email: '',
-                password: '',
-                password_confirmation: '',
-              })
-            }}
-            className="ml-2 font-semibold text-indigo-400 hover:text-indigo-300"
-          >
-            {authMode === 'login' ? 'Daftar sekarang' : 'Masuk di sini'}
-          </button>
-        </div>
+        {isLogin && (
+          <div className="mt-4 text-right">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('forgot')
+                setAuthError('')
+                setAuthMessage('')
+              }}
+              className="text-sm font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              Lupa Password?
+            </button>
+          </div>
+        )}
+
+        {(isForgot || isReset) && (
+          <div className="mt-6 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login')
+                setAuthError('')
+                setAuthMessage('')
+                setResetToken('')
+                setAuthForm({
+                  name: '',
+                  email: authForm.email,
+                  password: '',
+                  password_confirmation: '',
+                })
+                window.history.replaceState({}, document.title, '/')
+              }}
+              className="text-sm font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              Kembali ke halaman login
+            </button>
+          </div>
+        )}
+
+        {(isLogin || isRegister) && (
+          <div className="mt-6 text-center text-sm text-slate-400">
+            {isLogin ? 'Belum punya akun?' : 'Sudah punya akun?'}
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode(isLogin ? 'register' : 'login')
+                setAuthError('')
+                setAuthMessage('')
+                setAuthForm({
+                  name: '',
+                  email: '',
+                  password: '',
+                  password_confirmation: '',
+                })
+              }}
+              className="ml-2 font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              {isLogin ? 'Daftar sekarang' : 'Masuk di sini'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
 }
+
 return (
     <div className="min-h-screen bg-[#081426] text-slate-100">
       {sidebarOpen && (
@@ -2009,7 +2247,7 @@ return (
             )}
 
             <div className="hidden text-left sm:block">
-              <p className="text-sm font-semibold">Administrator</p>
+              <p className="text-sm font-semibold">{roleLabel}</p>
               <p className="text-xs text-slate-500">Retail Management</p>
             </div>
 
@@ -2019,7 +2257,7 @@ return (
           {profileMenuOpen && (
             <div className="absolute right-0 top-full z-[80] mt-3 w-64 overflow-hidden rounded-xl border border-slate-700 bg-[#0b172b] shadow-2xl">
               <div className="border-b border-slate-700/60 p-4">
-                <p className="font-semibold text-white">Administrator</p>
+                <p className="font-semibold text-white">{roleLabel}</p>
                 <p className="mt-1 text-xs text-slate-400">
                   Retail Management
                 </p>
@@ -2110,7 +2348,7 @@ return (
               <div>
                 <h2 className="font-semibold text-white">Foto Profil</h2>
                 <p className="mt-1 text-xs text-slate-400">
-                  Administrator · Retail Management
+                  {roleLabel} · Retail Management
                 </p>
               </div>
 
