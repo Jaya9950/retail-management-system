@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Password;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -52,6 +54,12 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $user->is_active) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun Anda sedang dinonaktifkan. Hubungi administrator.'],
+            ]);
+        }
+
         $token = $user->createToken('retail-management-token')->plainTextToken;
 
         return response()->json([
@@ -62,9 +70,77 @@ class AuthController extends Controller
     }
 
     public function profile(Request $request)
+{
+    $user = $request->user();
+
+    return response()->json([
+        'user' => $user,
+        'profile_photo_url' => $user->profile_photo
+            ? Storage::disk('public')->url($user->profile_photo)
+            : null,
+    ]);
+}
+
+public function updateProfile(Request $request)
+{
+    $user = $request->user();
+
+    $validated = $request->validate([
+        'name' => ['required', 'string', 'max:255'],
+        'email' => [
+            'required',
+            'email',
+            'max:255',
+            Rule::unique('users', 'email')->ignore($user->id),
+        ],
+        'profile_photo' => [
+            'nullable',
+            'image',
+            'mimes:jpg,jpeg,png,webp',
+            'max:2048',
+        ],
+    ]);
+
+    $user->name = $validated['name'];
+    $user->email = $validated['email'];
+
+    if ($request->hasFile('profile_photo')) {
+        $newPhoto = $request->file('profile_photo')
+            ->store('profile-photos', 'public');
+
+        if ($user->profile_photo) {
+            Storage::disk('public')->delete($user->profile_photo);
+        }
+
+        $user->profile_photo = $newPhoto;
+    }
+
+    $user->save();
+
+    return response()->json([
+        'message' => 'Profil berhasil diperbarui.',
+        'user' => $user,
+        'profile_photo_url' => $user->profile_photo
+            ? Storage::disk('public')->url($user->profile_photo)
+            : null,
+    ]);
+}
+
+    public function deleteProfilePhoto(Request $request)
     {
+        $user = $request->user();
+
+        if ($user->profile_photo) {
+            Storage::disk('public')->delete($user->profile_photo);
+
+            $user->profile_photo = null;
+            $user->save();
+        }
+
         return response()->json([
-            'user' => $request->user(),
+            'message' => 'Foto profil berhasil dihapus.',
+            'user' => $user,
+            'profile_photo_url' => null,
         ]);
     }
 
@@ -135,5 +211,29 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Tautan reset tidak valid atau sudah kedaluwarsa.',
         ], 422);
+    }
+
+        public function changePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = $request->user();
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Password lama tidak sesuai.'],
+            ]);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+        ])->save();
+
+        return response()->json([
+            'message' => 'Password berhasil diperbarui.',
+        ]);
     }
 }

@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\StockMovementController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\PurchaseController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\StoreSettingController;
+use App\Http\Controllers\Api\UserManagementController;
 
 // Endpoint publik
 Route::post('/register', [AuthController::class, 'register']);
@@ -23,6 +25,9 @@ Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/user', [AuthController::class, 'profile']);
+    Route::post('/user/profile', [AuthController::class, 'updateProfile']);
+    Route::delete('/user/profile-photo', [AuthController::class, 'deleteProfilePhoto']);
+    Route::post('/user/change-password', [AuthController::class, 'changePassword']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::middleware('role:admin,kasir,pengelola_stok')->group(function () {
     Route::get('products', [ProductController::class, 'index']);});
@@ -52,9 +57,16 @@ Route::middleware('auth:sanctum')->group(function () {
     // Khusus Admin
     Route::middleware('role:admin')->group(function () {
 
+        Route::get('/users', [UserManagementController::class, 'index']);
+        Route::post('/users', [UserManagementController::class, 'store']);
+        Route::put('/users/{user}', [UserManagementController::class, 'update']);
+        Route::patch('/users/{user}/status', [UserManagementController::class, 'updateStatus']);
+
+        Route::get('/store-settings', [StoreSettingController::class, 'show']);
+        Route::post('/store-settings', [StoreSettingController::class, 'update']);
+
         Route::get('/reports/summary', [ReportController::class, 'summary']);
         Route::get('/reports/sales', [ReportController::class, 'sales']);
         Route::get('/reports/purchases', [ReportController::class, 'purchases']);
     });
-
 });
