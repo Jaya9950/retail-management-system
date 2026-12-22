@@ -212,3 +212,93 @@
     font-weight: bold;
   }
 }
+
+/* ========================================
+   LIGHT THEME - RETAIL MANAGEMENT SYSTEM
+======================================== */
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/* Latar utama aplikasi */
+:root[data-theme='light'] body {
+  background-color: #f1f5f9;
+  color: #1e293b;
+}
+
+/* Background gelap menjadi terang */
+:root[data-theme='light'] [class*="bg-[#081426]"],
+:root[data-theme='light'] [class*="bg-[#0b172b]"],
+:root[data-theme='light'] [class*="bg-[#0b192c]"],
+:root[data-theme='light'] [class*="bg-[#0d1b2e]"],
+:root[data-theme='light'] [class*="bg-[#0d1b30]"],
+:root[data-theme='light'] [class*="bg-[#101e32]"] {
+  background-color: #ffffff !important;
+}
+
+/* Background slate gelap */
+:root[data-theme='light'] [class~="bg-slate-800"],
+:root[data-theme='light'] [class~="bg-slate-700"],
+:root[data-theme='light'] [class*="bg-slate-800/"] {
+  background-color: #e2e8f0 !important;
+}
+
+/* Background putih transparan */
+:root[data-theme='light'] [class*="bg-white/"] {
+  background-color: #f8fafc !important;
+}
+
+/* Warna teks utama */
+:root[data-theme='light'] [class~="text-white"],
+:root[data-theme='light'] [class~="text-slate-100"],
+:root[data-theme='light'] [class~="text-slate-200"],
+:root[data-theme='light'] [class~="text-slate-300"] {
+  color: #1e293b !important;
+}
+
+/* Warna teks sekunder */
+:root[data-theme='light'] [class~="text-slate-400"],
+:root[data-theme='light'] [class~="text-slate-500"] {
+  color: #64748b !important;
+}
+
+/* Border */
+:root[data-theme='light'] [class~="border-slate-700"],
+:root[data-theme='light'] [class~="border-slate-600"],
+:root[data-theme='light'] [class~="border-slate-800"],
+:root[data-theme='light'] [class*="border-slate-700/"] {
+  border-color: #cbd5e1 !important;
+}
+
+/* Input dan textarea */
+:root[data-theme='light'] input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme='light'] textarea,
+:root[data-theme='light'] select {
+  background-color: #ffffff;
+  color: #1e293b;
+  border-color: #cbd5e1;
+}
+
+/* Placeholder */
+:root[data-theme='light'] input::placeholder,
+:root[data-theme='light'] textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* Hover menu */
+:root[data-theme='light'] [class*="hover:bg-slate-800"]:hover {
+  background-color: #e2e8f0 !important;
+}
+
+/* Modal dan dropdown gelap */
+:root[data-theme='light'] [class*="bg-black/"] {
+  color: white;
+}
+
+/* Transisi perubahan tema */
+body,
+body * {
+  transition-property: background-color, border-color, color;
+  transition-duration: 150ms;
+}

@@ -2,11 +2,15 @@
 
 async function apiFetch(url, options = {}) {
   const token = localStorage.getItem('auth_token')
+  const isFormData = options.body instanceof FormData
 
   return fetch(url, {
     ...options,
     headers: {
       Accept: 'application/json',
+      ...(!isFormData && options.body
+        ? { 'Content-Type': 'application/json' }
+        : {}),
       ...options.headers,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
@@ -67,10 +71,37 @@ const roleMenuAccess = {
   'Stok Keluar': ['admin', 'pengelola_stok'],
 
   Laporan: ['admin'],
-  Pengaturan: ['admin'],
+  Pengaturan: ['admin', 'kasir', 'pengelola_stok'],
 }
 
 function App() {
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('app_theme') === 'light' ? 'light' : 'dark'
+  })
+
+    const [notificationSettings, setNotificationSettings] = useState(() => {
+    const savedSettings = localStorage.getItem('notification_settings')
+
+    return savedSettings
+      ? JSON.parse(savedSettings)
+      : {
+          lowStock: true,
+          sales: true,
+          purchases: true,
+        }
+  })
+
+  useEffect(() => {
+    localStorage.setItem(
+      'notification_settings',
+      JSON.stringify(notificationSettings)
+    )
+  }, [notificationSettings])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('app_theme', theme)
+  }, [theme])
   const [categories, setCategories] = useState(null)
   const [products, setProducts] = useState(null)
 
@@ -139,6 +170,52 @@ function App() {
   const [photoPosition, setPhotoPosition] = useState({ x: 0, y: 0 })
   const [photoDrag, setPhotoDrag] = useState(null)
   const [currentUser, setCurrentUser] = useState(null)
+  const [profileForm, setProfileForm] = useState({
+    name: '',
+    email: '',
+  })
+    const [profileSaving, setProfileSaving] = useState(false)
+    const [profileMessage, setProfileMessage] = useState('')
+    const [profileError, setProfileError] = useState('')
+    const [activeSettingsSection, setActiveSettingsSection] = useState('Data Diri')
+  // State halaman Manajemen Pengguna
+    const [users, setUsers] = useState([])
+    const [usersLoading, setUsersLoading] = useState(false)
+    const [usersError, setUsersError] = useState('')
+    const [usersMessage, setUsersMessage] = useState('')
+    const [userSaving, setUserSaving] = useState(false)
+    const [showUserForm, setShowUserForm] = useState(false)
+    const [editingUserId, setEditingUserId] = useState(null)
+
+  const [userForm, setUserForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    password_confirmation: '',
+    role: 'kasir',
+  })
+
+  const [storeSettings, setStoreSettings] = useState({
+  store_name: 'Nama Toko',
+  address: '',
+  phone: '',
+  email: '',
+  logo: '',
+  })
+
+  const [storeLogoFile, setStoreLogoFile] = useState(null)
+  const [storeSaving, setStoreSaving] = useState(false)
+  const [storeLoading, setStoreLoading] = useState(false)
+  const [storeMessage, setStoreMessage] = useState('')
+  const [storeError, setStoreError] = useState('')
+  const [passwordForm, setPasswordForm] = useState({
+    current_password: '',
+    password: '',
+    password_confirmation: '',
+  })
+  const [passwordSaving, setPasswordSaving] = useState(false)
+  const [passwordMessage, setPasswordMessage] = useState('')
+  const [passwordError, setPasswordError] = useState('')
   const [authMode, setAuthMode] = useState('login')
   const [authLoading, setAuthLoading] = useState(false)
   const [authError, setAuthError] = useState('')
@@ -166,6 +243,14 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!currentUser) return
+
+    setProfileForm({
+      name: currentUser.name || '',
+      email: currentUser.email || '',
+    })
+  }, [currentUser])
   const [reportSummary, setReportSummary] = useState(null)
   const [reportSales, setReportSales] = useState(null)
   const [reportPurchases, setReportPurchases] = useState(null)
@@ -289,6 +374,7 @@ function App() {
       }
 
       setCurrentUser(result.user)
+      setProfilePhoto(result.profile_photo_url || '')
       setIsAuthenticated(true)
     } catch (error) {
       localStorage.removeItem('auth_token')
@@ -599,6 +685,422 @@ function App() {
       currency: 'IDR',
       maximumFractionDigits: 0,
     }).format(amount)
+
+  // Menyimpan perubahan Data Diri ke Laravel
+  async function handleProfileUpdate(event) {
+    event.preventDefault()
+
+    setProfileSaving(true)
+    setProfileMessage('')
+    setProfileError('')
+
+    try {
+      const response = await apiFetch('/api/user/profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name: profileForm.name.trim(),
+          email: profileForm.email.trim(),
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        const validationMessage = result.errors
+          ? Object.values(result.errors).flat().join(' ')
+          : result.message
+
+        throw new Error(
+          validationMessage || 'Gagal memperbarui Data Diri.'
+        )
+      }
+
+      setCurrentUser(result.user)
+      setProfileMessage('Data diri berhasil diperbarui.')
+    } catch (error) {
+      setProfileError(
+        error.message || 'Terjadi kesalahan saat menyimpan Data Diri.'
+      )
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+
+    async function loadStoreSettings() {
+    setStoreLoading(true)
+    setStoreError('')
+
+    try {
+      const response = await apiFetch('/api/store-settings', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || 'Gagal mengambil informasi toko.'
+        )
+      }
+
+      setStoreSettings({
+        store_name: result.store_name || 'Nama Toko',
+        address: result.address || '',
+        phone: result.phone || '',
+        email: result.email || '',
+        logo: result.logo || '',
+      })
+    } catch (error) {
+      setStoreError(
+        error.message || 'Terjadi kesalahan saat mengambil informasi toko.'
+      )
+    } finally {
+      setStoreLoading(false)
+    }
+  }
+
+  // Mengambil daftar pengguna
+  async function loadUsers() {
+    setUsersLoading(true)
+    setUsersError('')
+
+    try {
+      const response = await apiFetch('/api/users', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || 'Gagal mengambil daftar pengguna.'
+        )
+      }
+
+      setUsers(result)
+    } catch (error) {
+      setUsersError(
+        error.message || 'Terjadi kesalahan saat mengambil daftar pengguna.'
+      )
+    } finally {
+      setUsersLoading(false)
+    }
+  }
+
+  // Menambahkan pengguna baru
+  async function handleUserCreate(event) {
+    event.preventDefault()
+
+    setUserSaving(true)
+    setUsersError('')
+    setUsersMessage('')
+
+    try {
+      const response = await apiFetch('/api/users', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(userForm),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        if (result.errors) {
+          const firstError = Object.values(result.errors)[0]?.[0]
+          throw new Error(firstError || 'Data pengguna tidak valid.')
+        }
+
+        throw new Error(
+          result.message || 'Gagal menambahkan pengguna.'
+        )
+      }
+
+      setUsersMessage(
+        result.message || 'Pengguna berhasil ditambahkan.'
+      )
+
+      setUserForm({
+        name: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
+        role: 'kasir',
+      })
+
+      setShowUserForm(false)
+
+      await loadUsers()
+    } catch (error) {
+      setUsersError(
+        error.message || 'Terjadi kesalahan saat menambahkan pengguna.'
+      )
+    } finally {
+      setUserSaving(false)
+    }
+  }
+
+  // Membuka form edit pengguna
+  function handleUserEdit(user) {
+    setUsersError('')
+    setUsersMessage('')
+
+    setEditingUserId(user.id)
+
+    setUserForm({
+      name: user.name,
+      email: user.email,
+      password: '',
+      password_confirmation: '',
+      role: user.role,
+    })
+
+    setShowUserForm(true)
+  }
+
+  // Memperbarui data pengguna
+  async function handleUserUpdate(event) {
+    event.preventDefault()
+
+    if (!editingUserId) return
+
+    setUserSaving(true)
+    setUsersError('')
+    setUsersMessage('')
+
+    try {
+      const response = await apiFetch(`/api/users/${editingUserId}`, {
+        method: 'PUT',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: userForm.name,
+          email: userForm.email,
+          role: userForm.role,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        if (result.errors) {
+          const firstError = Object.values(result.errors)[0]?.[0]
+          throw new Error(firstError || 'Data pengguna tidak valid.')
+        }
+
+        throw new Error(
+          result.message || 'Gagal memperbarui data pengguna.'
+        )
+      }
+
+      setUsersMessage(
+        result.message || 'Data pengguna berhasil diperbarui.'
+      )
+
+      setShowUserForm(false)
+      setEditingUserId(null)
+
+      setUserForm({
+        name: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
+        role: 'kasir',
+      })
+
+      await loadUsers()
+    } catch (error) {
+      setUsersError(
+        error.message || 'Terjadi kesalahan saat memperbarui pengguna.'
+      )
+    } finally {
+      setUserSaving(false)
+    }
+  }
+
+    // Mengaktifkan atau menonaktifkan akun pengguna
+  async function handleUserStatusChange(user) {
+    const nextStatus = !user.is_active
+
+    const confirmed = window.confirm(
+      nextStatus
+        ? `Aktifkan akun ${user.name}?`
+        : `Nonaktifkan akun ${user.name}?`
+    )
+
+    if (!confirmed) return
+
+    setUsersError('')
+    setUsersMessage('')
+
+    try {
+      const response = await apiFetch(`/api/users/${user.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          is_active: nextStatus,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || 'Gagal mengubah status akun.'
+        )
+      }
+
+      setUsersMessage(
+        result.message || 'Status akun berhasil diperbarui.'
+      )
+
+      await loadUsers()
+    } catch (error) {
+      setUsersError(
+        error.message || 'Terjadi kesalahan saat mengubah status akun.'
+      )
+    }
+  }
+
+    async function handleStoreSettingsUpdate(event) {
+    event.preventDefault()
+
+    setStoreSaving(true)
+    setStoreMessage('')
+    setStoreError('')
+
+    try {
+      const formData = new FormData()
+
+      formData.append('store_name', storeSettings.store_name.trim())
+      formData.append('address', storeSettings.address)
+      formData.append('phone', storeSettings.phone)
+      formData.append('email', storeSettings.email)
+
+      if (storeLogoFile) {
+        formData.append('logo', storeLogoFile)
+      }
+
+      const response = await apiFetch('/api/store-settings', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+        },
+        body: formData,
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        const validationMessage = result.errors
+          ? Object.values(result.errors).flat().join(' ')
+          : result.message
+
+        throw new Error(
+          validationMessage || 'Gagal menyimpan informasi toko.'
+        )
+      }
+
+      setStoreSettings({
+        store_name: result.data.store_name || 'Nama Toko',
+        address: result.data.address || '',
+        phone: result.data.phone || '',
+        email: result.data.email || '',
+        logo: result.data.logo || '',
+      })
+
+      setStoreLogoFile(null)
+      setStoreMessage('Informasi toko berhasil diperbarui.')
+    } catch (error) {
+      setStoreError(
+        error.message || 'Terjadi kesalahan saat menyimpan informasi toko.'
+      )
+    } finally {
+      setStoreSaving(false)
+    }
+  }
+
+    useEffect(() => {
+    if (
+      activeSettingsSection === 'Informasi Toko' &&
+      currentUser?.role === 'admin'
+    ) {
+      loadStoreSettings()
+    }
+  }, [activeSettingsSection, currentUser?.role])
+
+  // Memuat daftar pengguna saat halaman Manajemen Pengguna dibuka
+  useEffect(() => {
+    if (
+      activeSettingsSection === 'Manajemen Pengguna' &&
+      currentUser?.role === 'admin'
+    ) {
+      loadUsers()
+    }
+  }, [activeSettingsSection, currentUser?.role])
+
+  // Mengubah password akun pengguna
+  async function handlePasswordUpdate(event) {
+    event.preventDefault()
+
+    setPasswordSaving(true)
+    setPasswordMessage('')
+    setPasswordError('')
+
+    try {
+      const response = await apiFetch('/api/user/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(passwordForm),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        const validationMessage = result.errors
+          ? Object.values(result.errors).flat().join(' ')
+          : result.message
+
+        throw new Error(
+          validationMessage || 'Gagal mengubah password.'
+        )
+      }
+
+      setPasswordForm({
+        current_password: '',
+        password: '',
+        password_confirmation: '',
+      })
+
+      setPasswordMessage('Password berhasil diperbarui.')
+    } catch (error) {
+      setPasswordError(
+        error.message || 'Terjadi kesalahan saat mengubah password.'
+      )
+    } finally {
+      setPasswordSaving(false)
+    }
+  }
 
   // Menyimpan transaksi kasir ke Laravel
     async function submitSale() {
@@ -1769,7 +2271,6 @@ async function handleDeleteSupplier(supplier) {
   }
 }
 
-
 async function handleForgotPassword(event) {
   event.preventDefault()
 
@@ -2267,18 +2768,13 @@ return (
                 <span className="text-lg">📷</span>
                 <span>Ubah foto profil</span>
                 <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={async (e) => {
                     const file = e.target.files?.[0]
 
                     if (!file) return
-
-                    if (!file.type.startsWith('image/')) {
-                      alert('Pilih file gambar.')
-                      return
-                    }
 
                     if (file.size > 2 * 1024 * 1024) {
                       alert('Ukuran foto maksimal 2 MB.')
@@ -2286,16 +2782,42 @@ return (
                       return
                     }
 
-                    const reader = new FileReader()
+                    const formData = new FormData()
+                    formData.append('name', currentUser.name)
+                    formData.append('email', currentUser.email)
+                    formData.append('profile_photo', file)
 
-                    reader.onload = () => {
-                      const image = reader.result
-                      localStorage.setItem('profile_photo', image)
-                      setProfilePhoto(image)
+                    try {
+                      const response = await apiFetch('/api/user/profile', {
+                        method: 'POST',
+                        body: formData,
+                      })
+
+                      const result = await response.json()
+
+                      if (!response.ok) {
+                        throw new Error(
+                          result.message || 'Gagal mengunggah foto profil.'
+                        )
+                      }
+
+                      setCurrentUser(result.user)
+
+                      const photoUrl = result.profile_photo_url
+                      ? new URL(
+                          result.profile_photo_url,
+                          'http://localhost:8000'
+                        ).href
+                      : ''
+
+                      setProfilePhoto(photoUrl)
+
+                      alert('Foto profil berhasil diperbarui.')
+                    } catch (error) {
+                      alert(error.message)
+                    } finally {
+                      e.target.value = ''
                     }
-
-                    reader.readAsDataURL(file)
-                    e.target.value = ''
                   }}
                 />
               </label>
@@ -4882,7 +5404,941 @@ return (
               </section>
             )}
 
-          {![
+                    {activeMenu === 'Pengaturan' && (
+          <section className="space-y-6">
+            {/* Header Pengaturan */}
+            <div>
+              <p className="text-sm font-medium text-blue-400">
+                PENGATURAN APLIKASI
+              </p>
+              <h2 className="mt-2 text-2xl font-bold text-white">
+                Pengaturan
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Kelola informasi akun dan preferensi aplikasi.
+              </p>
+            </div>
+
+            {/* Navigasi dan Konten */}
+            <div className="grid gap-6 lg:grid-cols-4">
+
+              {/* Menu Pengaturan */}
+              <div className="space-y-2 rounded-2xl border border-slate-700/70 bg-[#101e32] p-4">
+                <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Preferensi
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingsSection('Data Diri')}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
+                    activeSettingsSection === 'Data Diri'
+                      ? 'border border-blue-500/30 bg-blue-500/10 text-blue-400'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <span>👤</span>
+                  Data Diri
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingsSection('Keamanan')}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
+                    activeSettingsSection === 'Keamanan'
+                      ? 'border border-blue-500/30 bg-blue-500/10 text-blue-400'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <span>🔒</span>
+                  Keamanan
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingsSection('Tampilan')}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
+                    activeSettingsSection === 'Tampilan'
+                      ? 'border border-blue-500/30 bg-blue-500/10 text-blue-400'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <span>🎨</span>
+                  Tampilan
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingsSection('Notifikasi')}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
+                    activeSettingsSection === 'Notifikasi'
+                      ? 'border border-blue-500/30 bg-blue-500/10 text-blue-400'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <span>🔔</span>
+                  Notifikasi
+                </button>
+
+                {currentUser?.role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSettingsSection('Informasi Toko')}
+                      className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
+                        activeSettingsSection === 'Informasi Toko'
+                          ? 'border border-blue-500/30 bg-blue-500/10 text-blue-400'
+                          : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <span>🏪</span>
+                      Informasi Toko
+                    </button>
+                  )}
+
+                  {currentUser?.role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSettingsSection('Manajemen Pengguna')}
+                      className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm
+                        font-medium transition ${
+                          activeSettingsSection === 'Manajemen Pengguna'
+                            ? 'border border-blue-500/30 bg-blue-500/10 text-blue-400'
+                            : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                        }`}
+                    >
+                      <span>👥</span>
+                      Manajemen Pengguna
+                    </button>
+                  )}
+
+              </div>
+
+              {activeSettingsSection === 'Data Diri' && (
+                <>
+
+              {/* Form Data Diri */}
+              <div className="lg:col-span-3">
+                <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-5 sm:p-7">
+
+                  <div className="mb-6 border-b border-slate-700 pb-5">
+                    <h3 className="text-lg font-semibold text-white">
+                      Informasi Pribadi
+                    </h3>
+                    <p className="mt-1 text-sm text-slate-400">
+                      Perbarui nama dan alamat email akun Anda.
+                    </p>
+                  </div>
+
+                  {/* Foto Profil */}
+                  <div className="mb-8 flex items-center gap-4">
+                    {profilePhoto ? (
+                      <img
+                        src={profilePhoto}
+                        alt="Foto profil"
+                        className="h-20 w-20 rounded-2xl border border-slate-600 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-700 text-3xl text-white">
+                        {currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="font-medium text-white">
+                        Foto Profil
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        Foto profil dapat diubah melalui menu profil.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={handleProfileUpdate}
+                    className="space-y-5"
+                  >
+                    {/* Nama */}
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-slate-300">
+                        Nama Lengkap
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.name}
+                        onChange={(event) =>
+                          setProfileForm((prev) => ({
+                            ...prev,
+                            name: event.target.value,
+                          }))
+                        }
+                        required
+                        maxLength={255}
+                        placeholder="Masukkan nama lengkap"
+                        className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                      />
+                    </div>
+
+                    {/* Email */}
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-slate-300">
+                        Alamat Email
+                      </label>
+                      <input
+                        type="email"
+                        value={profileForm.email}
+                        onChange={(event) =>
+                          setProfileForm((prev) => ({
+                            ...prev,
+                            email: event.target.value,
+                          }))
+                        }
+                        required
+                        maxLength={255}
+                        placeholder="nama@email.com"
+                        className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                      />
+                    </div>
+
+                    {/* Pesan Berhasil */}
+                    {profileMessage && (
+                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
+                        {profileMessage}
+                      </div>
+                    )}
+
+                    {/* Pesan Error */}
+                    {profileError && (
+                      <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                        {profileError}
+                      </div>
+                    )}
+
+                    {/* Tombol Simpan */}
+                    <div className="flex justify-end border-t border-slate-700 pt-5">
+                      <button
+                        type="submit"
+                        disabled={profileSaving}
+                        className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {profileSaving
+                          ? 'Menyimpan...'
+                          : 'Simpan Perubahan'}
+                      </button>
+                    </div>
+                    </form>
+                </div>
+              </div>
+                </>
+              )}
+
+
+              {activeSettingsSection === 'Keamanan' && (
+                <div className="lg:col-span-3">
+                  <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-5 sm:p-7">
+
+                    {/* Header Keamanan */}
+                    <div className="mb-6 border-b border-slate-700 pb-5">
+                      <h3 className="text-lg font-semibold text-white">
+                        Keamanan Akun
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Perbarui password untuk menjaga keamanan akun Anda.
+                      </p>
+                    </div>
+
+                    <form
+                      onSubmit={handlePasswordUpdate}
+                      className="space-y-5"
+                    >
+                      {/* Password Lama */}
+                      <div>
+                        <label className="mb-2 block text-sm font-medium text-slate-300">
+                          Password Lama
+                        </label>
+                        <input
+                          type="password"
+                          value={passwordForm.current_password}
+                          onChange={(event) =>
+                            setPasswordForm((prev) => ({
+                              ...prev,
+                              current_password: event.target.value,
+                            }))
+                          }
+                          required
+                          autoComplete="current-password"
+                          placeholder="Masukkan password lama"
+                          className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                        />
+                      </div>
+
+                      {/* Password Baru */}
+                      <div>
+                        <label className="mb-2 block text-sm font-medium text-slate-300">
+                          Password Baru
+                        </label>
+                        <input
+                          type="password"
+                          value={passwordForm.password}
+                          onChange={(event) =>
+                            setPasswordForm((prev) => ({
+                              ...prev,
+                              password: event.target.value,
+                            }))
+                          }
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          placeholder="Minimal 8 karakter"
+                          className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                        />
+                      </div>
+
+                      {/* Konfirmasi Password */}
+                      <div>
+                        <label className="mb-2 block text-sm font-medium text-slate-300">
+                          Konfirmasi Password Baru
+                        </label>
+                        <input
+                          type="password"
+                          value={passwordForm.password_confirmation}
+                          onChange={(event) =>
+                            setPasswordForm((prev) => ({
+                              ...prev,
+                              password_confirmation: event.target.value,
+                            }))
+                          }
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          placeholder="Ulangi password baru"
+                          className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                        />
+                      </div>
+
+                      {/* Informasi */}
+                      <p className="text-xs text-slate-400">
+                        Password baru harus memiliki minimal 8 karakter.
+                        Setelah berhasil, Anda tetap login di aplikasi.
+                      </p>
+
+                      {/* Pesan Berhasil */}
+                      {passwordMessage && (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
+                          {passwordMessage}
+                        </div>
+                      )}
+
+                      {/* Pesan Error */}
+                      {passwordError && (
+                        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                          {passwordError}
+                        </div>
+                      )}
+
+                      {/* Tombol Simpan */}
+                      <div className="flex justify-end border-t border-slate-700 pt-5">
+                        <button
+                          type="submit"
+                          disabled={passwordSaving}
+                          className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {passwordSaving
+                            ? 'Memperbarui...'
+                            : 'Ubah Password'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {activeSettingsSection === 'Tampilan' && (
+                <div className="lg:col-span-3">
+                  <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-5 sm:p-7">
+                    <div className="mb-6 border-b border-slate-700 pb-5">
+                      <h3 className="text-lg font-semibold text-white">
+                        Pengaturan Tampilan
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Pilih tema yang nyaman digunakan saat mengelola toko.
+                      </p>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => setTheme('dark')}
+                        className={`rounded-xl border p-5 text-left transition ${
+                          theme === 'dark'
+                            ? 'border-blue-500 bg-blue-500/10'
+                            : 'border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="mb-4 flex h-24 items-center justify-center rounded-lg border border-slate-700 bg-[#081426]">
+                          <span className="text-4xl">🌙</span>
+                        </div>
+                        <p className="font-semibold text-white">Tema Gelap</p>
+                        <p className="mt-1 text-sm text-slate-400">
+                          Tampilan gelap untuk penggunaan yang nyaman.
+                        </p>
+                        {theme === 'dark' && (
+                          <p className="mt-3 text-xs font-semibold text-blue-400">
+                            ✓ Sedang digunakan
+                          </p>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setTheme('light')}
+                        className={`rounded-xl border p-5 text-left transition ${
+                          theme === 'light'
+                            ? 'border-blue-500 bg-blue-500/10'
+                            : 'border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="mb-4 flex h-24 items-center justify-center rounded-lg border border-slate-300 bg-white">
+                          <span className="text-4xl">☀️</span>
+                        </div>
+                        <p className="font-semibold text-white">Tema Terang</p>
+                        <p className="mt-1 text-sm text-slate-400">
+                          Tampilan terang dengan latar yang lebih cerah.
+                        </p>
+                        {theme === 'light' && (
+                          <p className="mt-3 text-xs font-semibold text-blue-400">
+                            ✓ Sedang digunakan
+                          </p>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeSettingsSection === 'Notifikasi' && (
+                <div className="lg:col-span-3">
+                  <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-5 sm:p-7">
+                    <div className="mb-6 border-b border-slate-700 pb-5">
+                      <h3 className="text-lg font-semibold text-white">
+                        Pengaturan Notifikasi
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Atur jenis pemberitahuan yang ingin ditampilkan dalam aplikasi.
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      {[
+                        {
+                          key: 'lowStock',
+                          icon: '📦',
+                          title: 'Stok Menipis',
+                          description: 'Pemberitahuan ketika stok produk mencapai batas minimum.',
+                        },
+                        {
+                          key: 'sales',
+                          icon: '🛒',
+                          title: 'Transaksi Penjualan',
+                          description: 'Pemberitahuan ketika transaksi penjualan berhasil dilakukan.',
+                        },
+                        {
+                          key: 'purchases',
+                          icon: '📥',
+                          title: 'Transaksi Pembelian',
+                          description: 'Pemberitahuan ketika transaksi pembelian berhasil dicatat.',
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-4 rounded-xl border border-slate-700/70 bg-slate-800/40 p-4"
+                        >
+                          <div className="flex items-start gap-3">
+                            <span className="text-2xl">{item.icon}</span>
+                            <div>
+                              <p className="font-medium text-white">{item.title}</p>
+                              <p className="mt-1 text-sm text-slate-400">
+                                {item.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={notificationSettings[item.key]}
+                            onClick={() =>
+                              setNotificationSettings((prev) => ({
+                                ...prev,
+                                [item.key]: !prev[item.key],
+                              }))
+                            }
+                            className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                              notificationSettings[item.key]
+                                ? 'bg-blue-500'
+                                : 'bg-slate-600'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-all ${
+                                notificationSettings[item.key]
+                                  ? 'left-6'
+                                  : 'left-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-6 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
+                      <p className="text-sm text-blue-400">
+                        <span className="mr-2">ℹ️</span>
+                        Preferensi notifikasi disimpan otomatis pada browser ini.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeSettingsSection === 'Informasi Toko' && currentUser?.role === 'admin' && (
+                <div className="lg:col-span-3">
+                  <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-5 sm:p-7">
+                    <div className="mb-6 border-b border-slate-700 pb-5">
+                      <h3 className="text-lg font-semibold text-white">
+                        Informasi Toko
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Kelola identitas dan informasi utama toko Anda.
+                      </p>
+                    </div>
+
+                    {storeLoading ? (
+                      <p className="text-sm text-slate-400">
+                        Memuat informasi toko...
+                      </p>
+                    ) : (
+                      <form
+                        onSubmit={handleStoreSettingsUpdate}
+                        className="space-y-5"
+                      >
+                        {storeError && (
+                          <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
+                            {storeError}
+                          </p>
+                        )}
+                        <div>
+                          <label className="mb-2 block text-sm font-medium text-slate-300">
+                            Nama Toko
+                          </label>
+                          <input
+                            type="text"
+                            value={storeSettings.store_name}
+                            onChange={(event) =>
+                              setStoreSettings((prev) => ({
+                                ...prev,
+                                store_name: event.target.value,
+                              }))
+                            }
+                            required
+                            maxLength={255}
+                            placeholder="Masukkan nama toko"
+                            className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-2 block text-sm font-medium text-slate-300">
+                            Alamat Toko
+                          </label>
+                          <textarea
+                            value={storeSettings.address}
+                            onChange={(event) =>
+                              setStoreSettings((prev) => ({
+                                ...prev,
+                                address: event.target.value,
+                              }))
+                            }
+                            rows={3}
+                            maxLength={2000}
+                            placeholder="Masukkan alamat lengkap toko"
+                            className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                          <div>
+                            <label className="mb-2 block text-sm font-medium text-slate-300">
+                              Nomor Telepon
+                            </label>
+                            <input
+                              type="tel"
+                              value={storeSettings.phone}
+                              onChange={(event) =>
+                                setStoreSettings((prev) => ({
+                                  ...prev,
+                                  phone: event.target.value,
+                                }))
+                              }
+                              maxLength={30}
+                              placeholder="Contoh: 081234567890"
+                              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-medium text-slate-300">
+                              Email Toko
+                            </label>
+                            <input
+                              type="email"
+                              value={storeSettings.email}
+                              onChange={(event) =>
+                                setStoreSettings((prev) => ({
+                                  ...prev,
+                                  email: event.target.value,
+                                }))
+                              }
+                              maxLength={255}
+                              placeholder="email@toko.com"
+                              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-2 block text-sm font-medium text-slate-300">
+                            Logo Toko
+                          </label>
+
+                          {storeSettings.logo && (
+                            <div className="mb-4">
+                              <img
+                                src={`http://localhost:8000/storage/${storeSettings.logo}`}
+                                alt="Logo toko"
+                                className="h-24 w-24 rounded-xl border border-slate-700 bg-white object-contain p-2"
+                              />
+                            </div>
+                          )}
+
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={(event) =>
+                              setStoreLogoFile(event.target.files?.[0] || null)
+                            }
+                            className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-500 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white"
+                          />
+
+                          <p className="mt-2 text-xs text-slate-500">
+                            Format JPG, PNG, atau WEBP. Maksimal 2 MB.
+                          </p>
+                        </div>
+                          {storeMessage && (
+                          <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-400">
+                            {storeMessage}
+                          </p>
+                        )}
+
+                        <div className="flex justify-end border-t border-slate-700 pt-5">
+                          <button
+                            type="submit"
+                            disabled={storeSaving}
+                            className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {storeSaving ? 'Menyimpan...' : 'Simpan Informasi Toko'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              )}
+
+                            {activeSettingsSection === 'Manajemen Pengguna' &&
+                currentUser?.role === 'admin' && (
+                  <div className="lg:col-span-3">
+                    <div className="rounded-2xl border border-slate-700/70 bg-[#101e32] p-5 sm:p-7">
+                      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-5">
+                        <div>
+                          <h3 className="text-lg font-semibold text-white">
+                            Manajemen Pengguna
+                          </h3>
+                          <p className="mt-1 text-sm text-slate-400">
+                            Kelola akun dan hak akses pengguna aplikasi.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={ () => {
+                            setUsersMessage('')
+                            setUsersError('')
+                            setEditingUserId(null)
+                            setUserForm({
+                              name: '',
+                              email: '',
+                              password: '',
+                              password_confirmation: '',
+                              role: 'kasir',
+                            })
+                            setShowUserForm((prev) => !prev)
+                          }}
+                            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-500"
+                          >
+                            + Tambah Pengguna
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={loadUsers}
+                            disabled={usersLoading}
+                            className="rounded-xl border border-slate-600 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
+                          >
+                            {usersLoading ? 'Memuat...' : '↻ Muat Ulang'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {usersError && (
+                        <p className="mb-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
+                          {usersError}
+                        </p>
+                      )}
+                      {showUserForm && (
+                      <form
+                        onSubmit={editingUserId ? handleUserUpdate : handleUserCreate}
+                        className="mb-6 rounded-2xl border border-slate-700 bg-[#0b192d] p-5"
+                      >
+                        <h4 className="mb-5 text-base font-semibold text-white">
+                          {editingUserId ? 'Edit Akun Pengguna' : 'Tambah Akun Pengguna'}
+                        </h4>
+
+                        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                          <div>
+                            <label className="mb-2 block text-sm font-medium text-slate-300">
+                              Nama Lengkap
+                            </label>
+                            <input
+                              type="text"
+                              value={userForm.name}
+                              onChange={(event) =>
+                                setUserForm((prev) => ({
+                                  ...prev,
+                                  name: event.target.value,
+                                }))
+                              }
+                              required
+                              maxLength={255}
+                              placeholder="Masukkan nama lengkap"
+                              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-medium text-slate-300">
+                              Email
+                            </label>
+                            <input
+                              type="email"
+                              value={userForm.email}
+                              onChange={(event) =>
+                                setUserForm((prev) => ({
+                                  ...prev,
+                                  email: event.target.value,
+                                }))
+                              }
+                              required
+                              maxLength={255}
+                              placeholder="email@contoh.com"
+                              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                            />
+                          </div>
+
+                          {!editingUserId && (
+                            <>
+                              <div>
+                                <label className="mb-2 block text-sm font-medium text-slate-300">
+                                  Password
+                                </label>
+                                <input
+                                  type="password"
+                                  value={userForm.password}
+                                  onChange={(event) =>
+                                    setUserForm((prev) => ({
+                                      ...prev,
+                                      password: event.target.value,
+                                    }))
+                                  }
+                                  required
+                                  minLength={8}
+                                  placeholder="Minimal 8 karakter"
+                                  className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-2 block text-sm font-medium text-slate-300">
+                                  Konfirmasi Password
+                                </label>
+                                <input
+                                  type="password"
+                                  value={userForm.password_confirmation}
+                                  onChange={(event) =>
+                                    setUserForm((prev) => ({
+                                      ...prev,
+                                      password_confirmation: event.target.value,
+                                    }))
+                                  }
+                                  required
+                                  minLength={8}
+                                  placeholder="Ulangi password"
+                                  className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                                />
+                              </div>
+                            </>
+                          )}
+
+                          <div className="md:col-span-2">
+                            <label className="mb-2 block text-sm font-medium text-slate-300">
+                              Role Pengguna
+                            </label>
+                            <select
+                              value={userForm.role}
+                              onChange={(event) =>
+                                setUserForm((prev) => ({
+                                  ...prev,
+                                  role: event.target.value,
+                                }))
+                              }
+                              required
+                              className="w-full rounded-xl border border-slate-700 bg-[#081426] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                            >
+                              <option value="admin">Administrator</option>
+                              <option value="kasir">Kasir</option>
+                              <option value="pengelola_stok">Pengelola Stok</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="mt-6 flex justify-end gap-3 border-t border-slate-700 pt-5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                            setShowUserForm(false)
+                            setEditingUserId(null)
+                            setUserForm({
+                              name: '',
+                              email: '',
+                              password: '',
+                              password_confirmation: '',
+                              role: 'kasir',
+                            })
+                          }}
+                            className="rounded-xl border border-slate-600 px-5 py-2.5 text-sm text-slate-300 transition hover:bg-slate-800"
+                          >
+                            Batal
+                          </button>
+
+                          <button
+                            type="submit"
+                            disabled={userSaving}
+                            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {userSaving ? 'Menyimpan...' : 'Simpan Pengguna'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                      {usersLoading ? (
+                        <p className="py-8 text-center text-sm text-slate-400">
+                          Memuat daftar pengguna...
+                        </p>
+                      ) : users.length === 0 ? (
+                        <p className="py-8 text-center text-sm text-slate-400">
+                          Belum ada data pengguna.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[650px] text-left text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-700 text-slate-400">
+                                <th className="px-4 py-3">Nama</th>
+                                <th className="px-4 py-3">Email</th>
+                                <th className="px-4 py-3">Role</th>
+                                <th className="px-4 py-3">Status</th>
+                                <th className="px-4 py-3">Aksi</th>
+                              </tr>
+                            </thead>
+
+                            <tbody>
+                              {users.map((user) => (
+                                <tr
+                                  key={user.id}
+                                  className="border-b border-slate-800 text-slate-300"
+                                >
+                                  <td className="px-4 py-3 font-medium text-white">
+                                    {user.name}
+                                  </td>
+                                  <td className="px-4 py-3">{user.email}</td>
+                                  <td className="px-4 py-3">
+                                    {user.role === 'admin'
+                                      ? 'Administrator'
+                                      : user.role === 'kasir'
+                                        ? 'Kasir'
+                                        : 'Pengelola Stok'}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <span
+                                      className={`rounded-full px-3 py-1 text-xs font-medium ${
+                                        user.is_active
+                                          ? 'bg-emerald-500/10 text-emerald-400'
+                                          : 'bg-red-500/10 text-red-400'
+                                      }`}
+                                    >
+                                      {user.is_active ? 'Aktif' : 'Nonaktif'}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    {user.id !== currentUser.id && (
+                                      <div className="flex flex-wrap gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleUserEdit(user)}
+                                          className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-400 transition hover:bg-blue-500/20"
+                                        >
+                                          Edit
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => handleUserStatusChange(user)}
+                                          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                                            user.is_active
+                                              ? 'border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20'
+                                              : 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                                          }`}
+                                        >
+                                          {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                        </button>
+                                      </div>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+            </div>
+          </section>
+        )}
+
+        {![
             'Produk',
             'Supplier',
             'Penjualan',
@@ -4890,6 +6346,7 @@ return (
             'Stok Masuk',
             'Stok Keluar',
             'Laporan',
+            'Pengaturan',
           ].includes(activeMenu) && (
             <>
 
